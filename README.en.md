@@ -1,23 +1,35 @@
-# agentrail
+# Git Handoff
 
 [简体中文](README.md) · English · [Design notes (Chinese)](docs/plan.md)
 
-**Remember where you left off before an AI coding agent takes over.**
+**See which files changed since you handed a task to an AI coding agent.** No WIP commit or personal stash entry required.
 
-Suppose you staged a change, kept editing the same file, then let an agent rewrite it. Restoring the last commit would lose both versions of your work. The goal is to show what changed since handoff and recover the staged and working copies separately.
+Stage a change, keep editing the same file, then hand it off. Git Handoff compares the index and working files against their own saved versions. It reports paths and statuses, not line patches, authorship or automatic undo.
 
-![Proposed workflow: checkpoint, run one agent, inspect the diff, keep or preview a restore](docs/flow-en.png)
+![Save a checkpoint, run one task, compare both layers and test before merging](docs/flow-en.png)
 
-## Phase 0: Git experiments only
+## Local alpha · not published to npm
 
-There is no installable CLI yet. The unscoped npm package `agentrail` is unrelated. Run the experiments from this checkout with Node.js 22+ and Git. No dependencies are required.
+Use Node.js 22+, npm and Git. Build from the source root, then try it in a trusted repository on a branch with at least one commit:
 
 ```sh
-npm test
+npm ci
+npm run build
+tool="$PWD/dist/bin/cli.js"
+node "$tool" --help
+# Optionally cd into a test checkout now.
+node "$tool" save "before refactor"
+# Edit files without committing or switching branches.
+node "$tool" list
+node "$tool" diff
 ```
 
-The tests create disposable repositories and verify file contents, the staging area, HEAD and an existing stash. They never restore files in your checkout. Untracked and ignored files are **not** captured. Local checkpoints are not offsite backups, and a diff cannot tell who made an edit.
+`diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a full ID from `list`. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected changes; errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.
 
-Next: `save`, `list` and `diff` without setup, then `check`. Restore previews will precede any write-enabled rollback. Minimal reproductions are welcome; leave out secrets and private code.
+Untracked files are recorded by name only. Edits to an existing untracked file are invisible. Ignored untracked files are excluded. Tracked content can remain in Git objects under `refs/git-handoff/`; avoid mirror pushes. Local checkpoints are not offsite backups. No restore, policy checks or automatic cleanup yet.
+
+Use one task per worktree and separate branches for concurrent tasks. Pause edits during save and diff. Sparse checkouts, submodules, detached HEAD and conflicts are unsupported. Moving the checkout or damaging metadata may prevent access.
+
+Run `npm run typecheck` and `npm test` for development. Tests use disposable repositories. No third-party runtime dependencies.
 
 [MIT](LICENSE) © [chiyu](https://github.com/missuxiao)

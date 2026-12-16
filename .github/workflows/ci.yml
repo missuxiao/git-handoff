@@ -1,4 +1,4 @@
-name: Git checkpoint experiments
+name: Git Handoff
 on: [push, pull_request]
 permissions:
   contents: read
@@ -13,4 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
       - run: npm test

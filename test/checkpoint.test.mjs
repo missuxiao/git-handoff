@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 // Deliberately fixture-only. Never accept a caller-supplied repository.
 function fixture(t, committed = true) {
-  const cwd = mkdtempSync(join(tmpdir(), 'agentrail-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'git-handoff-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   env.GIT_CONFIG_NOSYSTEM = '1';
@@ -28,7 +28,7 @@ function fixture(t, committed = true) {
   return { git, write, read };
 }
 
-const ref = 'refs/agentrail/demo';
+const ref = 'refs/git-handoff/demo';
 
 test('clean checkout: stash create returns nothing; pin HEAD instead', t => {
   const { git, write } = fixture(t);
