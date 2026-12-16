@@ -194,3 +194,12 @@ test('an occupied save lock refuses a second save and preserves the first writer
   assert.equal(read('.git/git-handoff/save.lock'), 'other');
   assert.deepEqual(ok('list').map(x => x.id), [first.id]);
 });
+
+test('CLI exposes a usable short ID and retains the full ID for automation', t => {
+  const { ok } = fixture(t);
+  const saved = ok('save', 'label');
+  const [point] = ok('list');
+  assert.match(point.shortId, /^[a-f0-9]{4}$/);
+  assert.equal(saved.shortId, point.shortId);
+  assert.equal(ok('diff', point.shortId).id, saved.id);
+});

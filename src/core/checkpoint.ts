@@ -19,6 +19,7 @@ export interface Checkpoint {
 
 const name = 'git-handoff';
 const refs = `refs/${name}/`;
+const scopeLength = 8;
 const idPattern = /^[a-f0-9]{24}$/;
 const labelPattern = /^[^\p{Cc}\p{Cf}]{0,160}$/u;
 const oidPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -26,7 +27,7 @@ const oidPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 // Refs are shared by worktrees; metadata is not. Prefix the random ID so we
 // can distinguish orphaned refs in this checkout from other worktrees' refs.
 function prefix(repo: Repo): string {
-  return createHash('sha256').update(repo.gitDir).digest('hex').slice(0, 8);
+  return createHash('sha256').update(repo.gitDir).digest('hex').slice(0, scopeLength);
 }
 
 function storage(repo: Repo): string {
@@ -47,7 +48,7 @@ function verifySnapshot(repo: Repo, point: Checkpoint): void {
   git(repo.root, [...diff, '--cached', point.indexOid, '--']);
 }
 
-export async function save(cwd: string, label = ''): Promise<Checkpoint> {
+export async function save(cwd: string, label = ''): Promise<Checkpoint & { shortId: string }> {
   if (!labelPattern.test(label)) throw new Error('Label must be at most 160 characters without control characters.');
   const repo = repository(cwd);
   const dir = storage(repo);
@@ -60,7 +61,7 @@ export async function save(cwd: string, label = ''): Promise<Checkpoint> {
   }
   try {
     // An incomplete old record would make even a new checkpoint unreadable.
-    readAll(repo);
+    const existing = readAll(repo);
     const id = prefix(repo) + randomBytes(8).toString('hex');
     const paths = untracked(repo.root);
     const stash = git(repo.root, ['stash', 'create']).trim();
@@ -86,7 +87,7 @@ export async function save(cwd: string, label = ''): Promise<Checkpoint> {
       unlinkSync(file);
       throw error;
     }
-    return point;
+    return { ...point, shortId: shortId(id, existing) };
   } finally {
     unlinkSync(lock);
   }
@@ -138,12 +139,41 @@ export async function list(cwd: string): Promise<Checkpoint[]> {
   return readAll(repository(cwd));
 }
 
+// A checkpoint starts with the same eight worktree digits for every local
+// record. Abbreviate only the random suffix, preserving full IDs for storage.
+const shortPattern = /^[a-f0-9]{4,16}$/;
+
+export function shortId(id: string, points: Checkpoint[]): string {
+  const suffix = id.slice(scopeLength);
+  let length = 4;
+  for (const point of points) {
+    if (point.id === id) continue;
+    const other = point.id.slice(scopeLength);
+    while (length < suffix.length && other.startsWith(suffix.slice(0, length))) length++;
+  }
+  return suffix.slice(0, length);
+}
+
+// In sorted order, only immediate neighbours can share the longest prefix.
+export function withShortIds(points: Checkpoint[]) {
+  const sorted = [...points].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const ids = new Map(sorted.map((point, i) => [point.id,
+    shortId(point.id, sorted.slice(Math.max(0, i - 1), i + 2))]));
+  return points.map(p => ({ ...p, shortId: ids.get(p.id)! }));
+}
+
 export async function resolveCheckpoint(cwd: string, id?: string): Promise<Checkpoint> {
-  if (id !== undefined && !idPattern.test(id)) throw new Error('Invalid checkpoint ID.');
+  const key = id?.toLowerCase();
+  if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
+    throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
+  }
   const repo = repository(cwd);
-  const matches = readAll(repo).filter(p => p.head === repo.head && p.branch === repo.branch &&
-    (id === undefined || id === p.id));
-  const [point, next] = matches;
+  let candidates = readAll(repo);
+  if (key !== undefined) {
+    candidates = candidates.filter(p => p.id === key || p.id.slice(scopeLength).startsWith(key));
+    if (candidates.length > 1) throw new Error('Ambiguous checkpoint ID. Use a longer ID from list.');
+  }
+  const [point, next] = candidates.filter(p => p.head === repo.head && p.branch === repo.branch);
   if (!point) throw new Error('No matching checkpoint for this worktree, branch and HEAD.');
   if (point.createdAt === next?.createdAt) throw new Error('Ambiguous latest checkpoint. Specify an ID.');
   return point;
