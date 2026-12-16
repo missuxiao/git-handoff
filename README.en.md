@@ -18,6 +18,6 @@ npm test
 
 The tests create disposable repositories and verify file contents, the staging area, HEAD and an existing stash. They never restore files in your checkout. Untracked and ignored files are **not** captured. Local checkpoints are not offsite backups, and a diff cannot tell who made an edit.
 
-Next: `save`, `diff`, then `check`. Restore previews will precede any write-enabled rollback. Minimal reproductions are welcome; leave out secrets and private code.
+Next: `save`, `list` and `diff` without setup, then `check`. Restore previews will precede any write-enabled rollback. Minimal reproductions are welcome; leave out secrets and private code.
 
 [MIT](LICENSE) © [chiyu](https://github.com/missuxiao)
