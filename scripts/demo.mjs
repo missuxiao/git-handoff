@@ -55,6 +55,8 @@ try {
   const changes = handoff('diff', point.shortId);
   assert.ok(changes.includes('button.txt') && changes.includes(workflow));
   assert.ok(handoff('check', point.shortId).includes(workflow));
+  const preview = handoff('rollback', point.shortId, '--dry-run');
+  assert.ok(preview.includes('button.txt') && preview.includes(workflow));
   assert.equal(git('rev-parse', 'HEAD'), head);
   assert.equal(git('show', ':button.txt'), 'Save\n');
   assert.equal(readFileSync(file, 'utf8'), 'Save changes\n');

@@ -24,7 +24,7 @@ function run(cwd, file, ...args) {
 function npm(cwd, ...args) {
   // Invoke bundled npm directly on Windows; neither paths nor filenames go through cmd.
   const cli = win ? [process.execPath, process.env.npm_execpath ?? join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')] : ['npm'];
-  return run(cwd, ...cli, ...args, '--offline', '--ignore-scripts', '--no-fund', '--no-audit');
+  return run(cwd, ...cli, '--offline', '--ignore-scripts', '--no-fund', '--no-audit', ...args);
 }
 try {
   const [pack] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', temp));
@@ -32,6 +32,8 @@ try {
     assert.doesNotMatch(file.path, /(^|\/)(?:\.gitignore|\.npmignore|AGENTS\.md|HANDOFF\.md)$/i);
   }
   writeFileSync(join(temp, 'package.json'), '{"private":true}');
+  const entry = npm(temp, 'exec', '--yes', `--package=${join(temp, pack.filename)}`, '--', 'handoff', 'welcome');
+  assert.match(entry, /handoff save/);
   npm(temp, 'install', '--no-save', `./${pack.filename}`);
   mkdirSync(repo);
   const git = (...args) => run(repo, 'git', ...args);
@@ -48,11 +50,16 @@ try {
     const help = win ? run(repo, 'cmd.exe', '/d', '/c', name, '--help') : run(repo, name, '--help');
     assert.match(help, /Git Handoff/i);
   }
+  assert.match(git('handoff', 'welcome'), /handoff save/);
+  assert.deepEqual(git('status', '--porcelain'), '');
   const saved = JSON.parse(git('handoff', 'save', 'smoke', '--json'));
   assert.match(saved.shortId, /^[a-f0-9]{4}$/);
   assert.ok(saved.id);
   writeFileSync(file, 'edited');
   const delta = JSON.parse(git('handoff', 'diff', saved.shortId, '--json'));
+  const plan = JSON.parse(git('handoff', 'rollback', saved.shortId, '--dry-run', '--json'));
+  assert.equal(plan.dryRun, true);
+  assert.ok(plan.actions.some(a => a.path === 'sample.txt' && a.action === 'restore'));
   assert.equal(delta.id, saved.id);
   assert.deepEqual(delta.working.map(change => change.path), ['sample.txt']);
   assert.deepEqual(delta.staged, []);

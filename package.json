@@ -1,6 +1,6 @@
 {
   "name": "git-handoff",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "description": "Compare Git staging and working files before and after an AI coding task",
   "author": "chiyu (https://github.com/missuxiao)",
@@ -28,7 +28,8 @@
     "prepack": "npm run build",
     "setup:local": "node scripts/setup-local.mjs",
     "test:pack": "npm run build && node test/package-smoke.mjs",
-    "demo": "npm run build && node scripts/demo.mjs"
+    "demo": "npm run build && node scripts/demo.mjs",
+    "welcome": "npm run build && node dist/bin/cli.js welcome"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -3,12 +3,17 @@ import { check } from '../core/check.js';
 import { checkpointMenu, save } from '../core/checkpoint.js';
 import { doctor } from '../core/doctor.js';
 import { diff } from '../core/diff.js';
+import { previewRollback } from '../core/rollback.js';
+import { welcome } from './welcome.js';
 
 const help = `Git Handoff · AI 编程前后对比 / Compare a Git handoff
+  handoff welcome        使用引导 / Quick start
   handoff save [label]   保存检查点 / Save a checkpoint
   handoff list           列出短编号 / List checkpoints and short IDs
   handoff diff [id]      对比最近或指定检查点 / Compare file status
   handoff check [id]     检查受保护路径及变更数量 / Check paths and file count
+  handoff rollback [id] --dry-run
+                         仅预览，不改文件 / Preview only, no writes
   handoff doctor         只读自检 / Diagnose repository and checkpoints
 
 --json  机器可读输出 / Machine-readable output
@@ -23,15 +28,39 @@ function display(value: string) {
 export async function run(args: string[]) {
   try {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-      json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
-    if (values.help || !args.length) return console.log(help);
+    if (values.help) return console.log(help);
+    if (!args.length) {
+      if (process.stdin.isTTY && process.stdout.isTTY) return await welcome(process.cwd());
+      return console.log(help);
+    }
     const [command, arg] = positionals;
-    if (positionals.length > 2 || ((command === 'list' || command === 'doctor') && arg !== undefined)) {
+    if (values['dry-run'] && command !== 'rollback') throw new Error('--dry-run is only valid for rollback.');
+    if (positionals.length > 2 || (['list', 'doctor', 'welcome'].includes(command) && arg !== undefined)) {
       throw new Error('Too many arguments. See --help.');
     }
     const cwd = process.cwd();
-    if (command === 'save') {
+    if (command === 'welcome') {
+      if (values.json) return console.log(JSON.stringify({ name: 'Git Handoff', quickStart: ['handoff save', 'handoff diff', 'handoff check'] }));
+      await welcome(cwd);
+    } else if (command === 'rollback') {
+      if (!values['dry-run']) throw new Error('仅支持预览 / Preview only: handoff rollback [id] --dry-run');
+      const plan = await previewRollback(cwd, arg);
+      if (values.json) return console.log(JSON.stringify(plan));
+      console.log(`仅预览，未写入 / Preview only · ${plan.shortId}  ${display(plan.label)}`);
+      const labels = { restore: '还原', recreate: '重建', remove: '从暂存区移除', blocked: '需手动复核' };
+      for (const a of plan.actions) {
+        const layer = a.layer === 'staged' ? '暂存区' : '工作区';
+        console.log(`  ${layer} / ${a.layer} · ${labels[a.action]} / ${a.action}  ${display(a.path)}${a.reason ? ' · ' + display(a.reason) : ''}`);
+      }
+      for (const path of plan.addedUntracked) console.log(`  + 未跟踪，保留 / Keep untracked: ${display(path)}`);
+      for (const path of plan.removedUntracked) console.log(`  - 不再未跟踪，无内容备份 / No untracked backup: ${display(path)}`);
+      for (const warning of plan.warnings) console.log(`  ! ${display(warning)}`);
+      if (!plan.actions.length && !plan.addedUntracked.length && !plan.removedUntracked.length) {
+        console.log('没有可见变化 / No visible changes.');
+      }
+    } else if (command === 'save') {
       const point = await save(cwd, arg);
       if (values.json) return console.log(JSON.stringify(point));
       console.log(`已保存 / Saved  ${point.shortId}  ${display(point.label)}`);
@@ -76,7 +105,7 @@ export async function run(args: string[]) {
       if (!report.ok) process.exitCode = 2;
       if (values.json) return console.log(JSON.stringify(report));
       for (const c of report.checks) console.log(`${c.ok ? '[OK]' : '[!]'} ${c.name}: ${c.message}`);
-    } else throw new Error('Expected save, list, diff, check or doctor. See --help.');
+    } else throw new Error('Unknown command. See handoff --help.');
   } catch (e) {
     const message = e instanceof Error && !('path' in e) ? e.message : 'Cannot access local checkpoint storage.';
     console.error(args.includes('--json') ? JSON.stringify({ error: message }) : `错误 / Error: ${display(message)}`);

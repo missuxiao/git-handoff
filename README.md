@@ -20,10 +20,12 @@ handoff diff
 
 | 命令 | 用途 |
 | --- | --- |
+| `handoff welcome` | 快速上手或只读自检，不自动修改仓库 |
 | `handoff save [标签]` | 保存当前两层状态，返回短编号 |
 | `handoff list` | 按时间倒序显示编号、分支和标签 |
 | `handoff diff [编号]` | 对比当前工作树、分支和提交匹配的最新检查点，或指定编号 |
 | `handoff check [编号]` | 报告受保护路径或超过 20 条路径的改动 |
+| `handoff rollback [编号] --dry-run` | 只预览两层分别会如何变化，不执行恢复 |
 | `handoff doctor` | 只读检查仓库、保存锁和检查点记录；不删锁、不自动修复 |
 
 ### 不用猜编号
@@ -48,6 +50,16 @@ $ handoff save "改按钮前"
 
 它只报告，不拦截提交。**已存在的未跟踪 `.env` 仅改变内容时不会报警**，被忽略的未跟踪文件也不在范围内。退出码：0 成功（`diff` 有差异也算成功），1 检查需复核，2 执行错误。
 
+### 只预览恢复范围
+
+```sh
+handoff rollback --dry-run
+```
+
+按暂存区和工作区分别列出修改、重建和冲突。`remove` 只表示**拟移出暂存区**，不删除工作文件；`blocked` 表示需要人工复核，例如同名路径被占用，或新增文件的暂存版本在磁盘上没有相同副本。未跟踪文件没有内容备份。
+
+**本版没有真正的回滚命令。** 不加 `--dry-run` 会拒绝执行。预览成功只表示已生成报告，不表示所有路径都可恢复。预览时请暂停其他编辑。
+
 ## 本地试用 · Alpha
 
 尚未发布到 npm。需要 Node.js 22+、npm 和 Git。在源码根目录用 PowerShell 执行以下命令，入口只在当前窗口生效，不修改全局配置：
@@ -55,13 +67,22 @@ $ handoff save "改按钮前"
 ```powershell
 npm run setup:local  # 可选：仅源码贡献者使用，排除本地构建产物
 npm ci
-npm run build
+npm run welcome      # 自动编译，展示快速上手
 $tool = (Resolve-Path ./dist/bin/cli.js).Path
 function handoff { node $tool @args }
 handoff --help
 ```
 
-想先看效果？在源码目录运行 `npm run demo`。演示在一次性临时仓库中模拟改按钮时额外新增工作流文件，预期 `check` 返回 1，演示验证成功后返回 0。
+安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。按 `1` 或回车看示例，`2` 做只读自检，`Q` 退出。安装本身不运行交互脚本。管道和 CI 使用 `handoff welcome` 时只打印说明，不要求按键。
+
+如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
+
+```powershell
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.3.tgz).Path
+npm exec --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
+```
+
+想先看效果？在源码目录运行 `npm run demo`。演示在一次性临时仓库中模拟改按钮时额外新增工作流文件，预期 `check` 返回 1，再预览恢复范围，演示验证成功后返回 0。
 
 也可切换到一个**已有提交、使用普通分支**的可信测试仓库，执行上面的两条交接命令。通过本地安装包安装后，可直接使用三个入口，无需定义函数。
 
@@ -80,7 +101,7 @@ handoff --help
 
 - 未跟踪文件只记录路径，不存内容；同名文件的内容变化不可见。忽略的未跟踪文件不扫描。已跟踪内容可能留在本机 Git 对象库，检查点不是异地备份。
 - 一个工作目录一次一个任务。并行请分开分支和工作目录（`git worktree`），不要边保存边编辑。暂不支持子模块、稀疏检出、分离 HEAD 或合并冲突等状态。
-- 尚无恢复、自定义规则或自动清理。目录迁移或记录损坏时会停止；存储与清理见[开发说明](docs/plan.md)。
+- 尚无实际写回、自定义规则或自动清理。目录迁移或记录损坏时会停止；存储与清理见[开发说明](docs/plan.md)。
 
 开发验证：`npm run typecheck`、`npm test`、`npm run test:pack`。`setup:local` 只在源码仓库的 Git 本地排除文件中追加依赖、编译产物、覆盖率报告和打包文件的规则，不会改全局设置。测试在独立临时仓库运行。无第三方运行时依赖。
 

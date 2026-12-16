@@ -24,6 +24,10 @@ The installed package provides `handoff`, `git handoff` and `git-handoff`. No Gi
 
 `handoff check [id]` requests review for more than 20 distinct changed paths or changes to root `.github/workflows/`, any `.env` or `.env.*` except `.env.example`, or any `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. Staged, working and untracked name changes count once per path; renames count both names. It never blocks commits. Existing untracked `.env` content edits and ignored untracked files are invisible.
 
+### Preview only
+
+`handoff rollback [id] --dry-run` shows staged and working changes separately. `remove` refers only to an index entry, never deletion of a working file. Occupied paths and staged additions without an identical working copy require manual review (`blocked`). No files are restored. A successful report can include blocked actions. Without `--dry-run` the command refuses to run.
+
 ## Local alpha · not published to npm
 
 Use Node.js 22+, npm and Git. Build from the source root, then try it in a trusted repository on a branch with at least one commit:
@@ -42,11 +46,19 @@ handoff list
 handoff diff
 ```
 
-From the source checkout after `npm ci`, run `npm run demo` to try the CLI in a disposable repository. It verifies that an unexpected workflow triggers exit 1 and then exits successfully.
+From source, `npm run welcome` builds and opens the guide. After installation, run `handoff` in an interactive terminal or `handoff welcome`. Use `1` or Enter for examples, `2` for read-only diagnostics, or `Q` to exit. Installation never launches a prompt. `welcome` in CI or a pipeline prints instructions without waiting for input.
+
+To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
+
+```sh
+npm exec --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.3.tgz" -- handoff welcome
+```
+
+From the source checkout after `npm ci`, run `npm run demo` to try the CLI in a disposable repository. It verifies that an unexpected workflow triggers exit 1, previews the rollback scope, then exits successfully.
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.
 
-Untracked files are recorded by name only. Edits to an existing untracked file are invisible. Ignored untracked files are excluded. Tracked content can remain in Git objects under `refs/git-handoff/`; avoid mirror pushes. Local checkpoints are not offsite backups. No restore, custom rules or automatic cleanup yet.
+Untracked files are recorded by name only. Edits to an existing untracked file are invisible. Ignored untracked files are excluded. Tracked content can remain in Git objects under `refs/git-handoff/`; avoid mirror pushes. Local checkpoints are not offsite backups. No write-enabled restore, custom rules or automatic cleanup yet.
 
 Use one task per worktree and separate branches for concurrent tasks. Pause edits during save and diff. Sparse checkouts, submodules, detached HEAD and conflicts are unsupported. Moving the checkout or damaging metadata may prevent access.
 

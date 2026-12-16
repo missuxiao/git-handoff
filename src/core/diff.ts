@@ -23,7 +23,10 @@ function changes(root: string, baseline: string, staged: boolean): Change[] {
 }
 
 export async function diff(cwd: string, id?: string) {
-  const checkpoint = await resolveCheckpoint(cwd, id);
+  return diffFromCheckpoint(await resolveCheckpoint(cwd, id));
+}
+
+export function diffFromCheckpoint(checkpoint: Awaited<ReturnType<typeof resolveCheckpoint>>) {
   const root = checkpoint.worktree;
   const staged = changes(root, checkpoint.indexOid, true);
   const working = changes(root, checkpoint.oid, false);
