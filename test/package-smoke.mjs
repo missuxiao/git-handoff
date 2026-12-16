@@ -1,6 +1,6 @@
 // Run after the build. Exercise the actual tarball, not a link to the source checkout.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -49,12 +49,21 @@ try {
     assert.match(help, /Git Handoff/i);
   }
   const saved = JSON.parse(git('handoff', 'save', 'smoke', '--json'));
+  assert.match(saved.shortId, /^[a-f0-9]{4}$/);
   assert.ok(saved.id);
   writeFileSync(file, 'edited');
-  const delta = JSON.parse(git('handoff', 'diff', '--json'));
+  const delta = JSON.parse(git('handoff', 'diff', saved.shortId, '--json'));
   assert.equal(delta.id, saved.id);
   assert.deepEqual(delta.working.map(change => change.path), ['sample.txt']);
   assert.deepEqual(delta.staged, []);
+  assert.equal(delta.shortId, saved.shortId);
+  assert.equal(JSON.parse(git('handoff', 'check', '--json')).ok, true);
+  writeFileSync(join(repo, 'yarn.lock'), 'demo');
+  const review = spawnSync('git', ['handoff', 'check', saved.shortId, '--json'], {
+    cwd: repo, env, encoding: 'utf8', windowsHide: true,
+  });
+  assert.equal(review.status, 1, review.stderr);
+  assert.deepEqual(JSON.parse(review.stdout).protectedPaths, ['yarn.lock']);
   console.log('Offline package smoke passed: handoff, git-handoff, git handoff.');
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 });

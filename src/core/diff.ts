@@ -34,7 +34,7 @@ export async function diff(cwd: string, id?: string) {
     throw new Error('Repository changed during diff. Retry without concurrent edits.');
   }
   return {
-    id: checkpoint.id,
+    id: checkpoint.id, shortId: checkpoint.shortId, label: checkpoint.label,
     staged,
     working,
     addedUntracked: [...after].filter(path => !before.has(path)),

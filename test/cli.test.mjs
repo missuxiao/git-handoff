@@ -36,7 +36,7 @@ function fixture(t, initialize = true) {
     git('add', '.');
     git('commit', '-qm', 'initial');
   }
-  return { git, write, read, env, ok: (...args) => run(0, ...args), fail: (...args) => run(2, ...args) };
+  return { git, write, read, env, cwd, ok: (...args) => run(0, ...args), fail: (...args) => run(2, ...args) };
 }
 
 function assertDelta(result, { staged = [], working = [], added = [], removed = [] } = {}) {
@@ -202,4 +202,18 @@ test('CLI exposes a usable short ID and retains the full ID for automation', t =
   assert.match(point.shortId, /^[a-f0-9]{4}$/);
   assert.equal(saved.shortId, point.shortId);
   assert.equal(ok('diff', point.shortId).id, saved.id);
+});
+
+test('human output teaches the exact comparison command and marks the applicable default', t => {
+  const { cwd, env, git } = fixture(t);
+  const text = (...args) => execFileSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8' });
+  assert.match(text('list'), /handoff save/);
+  const saved = text('save', '改按钮前');
+  const id = saved.match(/handoff diff ([0-9a-f]{4,16})\b/)?.[1];
+  assert.ok(id, saved);
+  assert.match(text('list'), new RegExp(`\\* ${id} .*改按钮前`));
+  assert.match(text('diff'), new RegExp(`${id} .*改按钮前`));
+  assert.match(text('check', id), new RegExp(`${id} .*改按钮前`));
+  git('switch', '-qc', 'other');
+  assert.doesNotMatch(text('list'), new RegExp(`\\* ${id} `));
 });

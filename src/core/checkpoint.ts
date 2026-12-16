@@ -162,19 +162,32 @@ export function withShortIds(points: Checkpoint[]) {
   return points.map(p => ({ ...p, shortId: ids.get(p.id)! }));
 }
 
-export async function resolveCheckpoint(cwd: string, id?: string): Promise<Checkpoint> {
+function matches(repo: Repo, point: Checkpoint) {
+  return point.head === repo.head && point.branch === repo.branch;
+}
+
+export function checkpointMenu(cwd: string) {
+  const repo = repository(cwd);
+  const points = withShortIds(readAll(repo));
+  const [first, second] = points.filter(p => matches(repo, p));
+  const current = first?.createdAt === second?.createdAt ? undefined : first;
+  return points.map(p => ({ ...p, isDefault: p === current, available: matches(repo, p) }));
+}
+
+export async function resolveCheckpoint(cwd: string, id?: string) {
   const key = id?.toLowerCase();
   if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
     throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
   }
   const repo = repository(cwd);
-  let candidates = readAll(repo);
+  const all = readAll(repo);
+  let candidates = all;
   if (key !== undefined) {
     candidates = candidates.filter(p => p.id === key || p.id.slice(scopeLength).startsWith(key));
-    if (candidates.length > 1) throw new Error('Ambiguous checkpoint ID. Use a longer ID from list.');
+    if (candidates.length > 1) throw new Error('Ambiguous checkpoint ID. Run handoff list for a longer ID.');
   }
-  const [point, next] = candidates.filter(p => p.head === repo.head && p.branch === repo.branch);
-  if (!point) throw new Error('No matching checkpoint for this worktree, branch and HEAD.');
+  const [point, next] = candidates.filter(p => matches(repo, p));
+  if (!point) throw new Error('No matching checkpoint for this worktree, branch and HEAD. Run handoff list or handoff save.');
   if (point.createdAt === next?.createdAt) throw new Error('Ambiguous latest checkpoint. Specify an ID.');
-  return point;
+  return { ...point, shortId: shortId(point.id, all) };
 }
