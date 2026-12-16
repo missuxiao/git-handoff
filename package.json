@@ -1,0 +1,11 @@
+{
+  "name": "@missuxiao/agentrail",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Git checkpoint experiments for AI-assisted coding",
+  "author": "chiyu (https://github.com/missuxiao)",
+  "license": "MIT",
+  "repository": "github:missuxiao/agentrail",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}
