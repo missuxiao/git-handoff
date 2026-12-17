@@ -29,7 +29,7 @@ test('welcome gives plain, read-only guidance without waiting for piped stdin', 
   assert.deepEqual(readdirSync(cwd), []);
 });
 
-test('interactive guide handles Q, Ctrl-C and quick start, restoring input mode without ANSI under NO_COLOR', async () => {
+test('interactive guide handles Q, Ctrl-C and quick start, restoring input mode without colors under NO_COLOR', async () => {
   // Simulate a key on a pipe in an isolated child rather than requiring a real terminal in CI.
   const moduleUrl = new URL('../dist/src/commands/welcome.js', import.meta.url).href;
   const program = `
@@ -38,7 +38,7 @@ test('interactive guide handles Q, Ctrl-C and quick start, restoring input mode 
     Object.assign(stdin, { isTTY: true, isRaw: false, setRawMode(value) { this.isRaw = value; } });
     stdout.isTTY = true;
     const pending = welcome(process.cwd());
-    stdin.emit('data', Buffer.from([Number(process.argv[1])]));
+    stdin.emit('data', Buffer.from([Number(process.argv[1]), 113]));
     await pending;
     if (stdin.isRaw) throw Error('raw mode left enabled');
   `;
@@ -52,7 +52,7 @@ test('interactive guide handles Q, Ctrl-C and quick start, restoring input mode 
     const [code] = await once(child, 'close');
     assert.equal(code, expected, err);
     assert.match(out, /\[Q\]/);
-    assert.doesNotMatch(out, /\x1b/);
+    assert.doesNotMatch(out, /\x1b\[[0-9;]*m/);
     assert.equal(out.includes('before-edit'), key === 49);
   }
 });

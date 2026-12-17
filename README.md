@@ -73,14 +73,16 @@ function handoff { node $tool @args }
 handoff --help
 ```
 
-安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。按 `Q` 退出。
+安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。详情页可以直接按数字切换，按回车或 Esc 返回菜单，按 `Q` 退出。大字标识只在启动时显示一次。
+
+欢迎页根据终端或系统语言显示中文或英文。按 `L` 可随时切换当前页面的语言，不写入偏好设置。示例不会自动执行；只有 `2` 会实际检查当前目录。
 
 大字 HANDOFF 在加载包并启动欢迎页时显示，安装本身不弹窗。窄屏会缩小标识，设置 `NO_COLOR` 可关闭配色。管道、CI 或不足 26 列的终端只打印说明，不等按键。
 
 如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.4.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.5.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 
