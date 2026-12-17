@@ -8,6 +8,8 @@
 
 <p align="center"><a href="https://github.com/missuxiao/git-handoff/releases">Alpha</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
 
+![チェックポイントを保存し、ボタンの変更を比較して、範囲外の GitHub Actions ワークフローを確認するデモ。](demo.gif)
+
 ボタンの文言を「Save」に変えてステージしたあと、`button.txt` をもう一度編集して「Save draft」にしました。このまま AI に続きを任せてみます。
 
 ```sh
@@ -32,8 +34,6 @@ Git、Node.js 22 以上、npm が必要です。[リリースページ](https://
 npm ci
 npm run demo
 ```
-
-[デモを見る（GIF）](demo.gif)
 
 デモは一時リポジトリで動きます。ワークフローを検出した `check` が終了コード 1 を返せば想定どおりです。デモ全体は成功すると 0 を返します。
 

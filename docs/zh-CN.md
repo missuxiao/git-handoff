@@ -8,6 +8,8 @@
 
 <p align="center"><a href="https://github.com/missuxiao/git-handoff/releases">Alpha</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
 
+![演示：保存交接点，对比按钮改动，发现任务范围外新增的 GitHub Actions 工作流。](demo.gif)
+
 你把按钮文案改成了“Save”，放进暂存区，又在 `button.txt` 里改成了“Save draft”。现在想让 AI 接着改，两份内容都可以留在原处。
 
 ```sh
@@ -31,8 +33,6 @@ handoff check
 npm ci
 npm run demo
 ```
-
-[看演示动图](demo.gif)
 
 演示会在临时仓库里重现上面的例子。`check` 发现工作流后返回 1，符合预期，整个演示成功时返回 0。
 

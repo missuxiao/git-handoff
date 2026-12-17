@@ -8,6 +8,8 @@
 
 <p align="center"><a href="https://github.com/missuxiao/git-handoff/releases">Alpha</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="LICENSE">MIT</a></p>
 
+![Save a checkpoint, compare the button edit, then review an unexpected GitHub Actions workflow.](docs/demo.gif)
+
 You staged “Save” in `button.txt`, then typed “Save draft” without staging it. Now you want an agent to finish the button. You can leave both versions where they are.
 
 ```sh
@@ -32,8 +34,6 @@ Under **Assets** on the [releases page](https://github.com/missuxiao/git-handoff
 npm ci
 npm run demo
 ```
-
-[Watch the demo (GIF)](docs/demo.gif)
 
 The demo runs the example in a temporary Git repository. It expects `check` to exit with `1` for the workflow. The demo itself exits with `0` if everything works.
 
