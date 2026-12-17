@@ -46,12 +46,14 @@ handoff list
 handoff diff
 ```
 
-From source, `npm run welcome` builds and opens the guide. After installation, run `handoff` in an interactive terminal or `handoff welcome`. Use `1` or Enter for examples, `2` for read-only diagnostics, or `Q` to exit. Installation never launches a prompt. `welcome` in CI or a pipeline prints instructions without waiting for input.
+From source, `npm run welcome` builds and opens the guide. After installation, run `handoff` in an interactive terminal or `handoff welcome`. Use ↑/↓ and Enter, or press `1` for examples, `2` for read-only diagnostics, `3` to understand the rollback preview, or `Q` to exit.
+
+The HANDOFF banner appears when the guide starts, not during installation. It adapts to narrow panes and respects `NO_COLOR`. In CI, pipelines or terminals under 26 columns, `welcome` prints instructions without waiting for input.
 
 To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npm exec --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.3.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.4.tgz" -- handoff welcome
 ```
 
 From the source checkout after `npm ci`, run `npm run demo` to try the CLI in a disposable repository. It verifies that an unexpected workflow triggers exit 1, previews the rollback scope, then exits successfully.

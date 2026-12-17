@@ -4,6 +4,7 @@ import { checkpointMenu, save } from '../core/checkpoint.js';
 import { doctor } from '../core/doctor.js';
 import { diff } from '../core/diff.js';
 import { previewRollback } from '../core/rollback.js';
+import { formatPreview } from './preview-report.js';
 import { welcome } from './welcome.js';
 
 const help = `Git Handoff · AI 编程前后对比 / Compare a Git handoff
@@ -48,18 +49,7 @@ export async function run(args: string[]) {
       if (!values['dry-run']) throw new Error('仅支持预览 / Preview only: handoff rollback [id] --dry-run');
       const plan = await previewRollback(cwd, arg);
       if (values.json) return console.log(JSON.stringify(plan));
-      console.log(`仅预览，未写入 / Preview only · ${plan.shortId}  ${display(plan.label)}`);
-      const labels = { restore: '还原', recreate: '重建', remove: '从暂存区移除', blocked: '需手动复核' };
-      for (const a of plan.actions) {
-        const layer = a.layer === 'staged' ? '暂存区' : '工作区';
-        console.log(`  ${layer} / ${a.layer} · ${labels[a.action]} / ${a.action}  ${display(a.path)}${a.reason ? ' · ' + display(a.reason) : ''}`);
-      }
-      for (const path of plan.addedUntracked) console.log(`  + 未跟踪，保留 / Keep untracked: ${display(path)}`);
-      for (const path of plan.removedUntracked) console.log(`  - 不再未跟踪，无内容备份 / No untracked backup: ${display(path)}`);
-      for (const warning of plan.warnings) console.log(`  ! ${display(warning)}`);
-      if (!plan.actions.length && !plan.addedUntracked.length && !plan.removedUntracked.length) {
-        console.log('没有可见变化 / No visible changes.');
-      }
+      console.log(formatPreview(plan));
     } else if (command === 'save') {
       const point = await save(cwd, arg);
       if (values.json) return console.log(JSON.stringify(point));

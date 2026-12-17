@@ -20,7 +20,7 @@ handoff diff
 
 | 命令 | 用途 |
 | --- | --- |
-| `handoff welcome` | 快速上手或只读自检，不自动修改仓库 |
+| `handoff welcome` | 快速上手、只读自检或读懂回滚预览 |
 | `handoff save [标签]` | 保存当前两层状态，返回短编号 |
 | `handoff list` | 按时间倒序显示编号、分支和标签 |
 | `handoff diff [编号]` | 对比当前工作树、分支和提交匹配的最新检查点，或指定编号 |
@@ -73,13 +73,15 @@ function handoff { node $tool @args }
 handoff --help
 ```
 
-安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。按 `1` 或回车看示例，`2` 做只读自检，`Q` 退出。安装本身不运行交互脚本。管道和 CI 使用 `handoff welcome` 时只打印说明，不要求按键。
+安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。按 `Q` 退出。
+
+大字 HANDOFF 在加载包并启动欢迎页时显示，安装本身不弹窗。窄屏会缩小标识，设置 `NO_COLOR` 可关闭配色。管道、CI 或不足 26 列的终端只打印说明，不等按键。
 
 如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.3.tgz).Path
-npm exec --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.4.tgz).Path
+npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 
 想先看效果？在源码目录运行 `npm run demo`。演示在一次性临时仓库中模拟改按钮时额外新增工作流文件，预期 `check` 返回 1，再预览恢复范围，演示验证成功后返回 0。

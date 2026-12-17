@@ -34,6 +34,9 @@ try {
   writeFileSync(join(temp, 'package.json'), '{"private":true}');
   const entry = npm(temp, 'exec', '--yes', `--package=${join(temp, pack.filename)}`, '--', 'handoff', 'welcome');
   assert.match(entry, /handoff save/);
+  assert.doesNotMatch(entry, /[╭█\x1b]/);
+  const json = npm(temp, 'exec', '--yes', `--package=${join(temp, pack.filename)}`, '--', 'handoff', 'welcome', '--json');
+  assert.equal(JSON.parse(json).name, 'Git Handoff');
   npm(temp, 'install', '--no-save', `./${pack.filename}`);
   mkdirSync(repo);
   const git = (...args) => run(repo, 'git', ...args);

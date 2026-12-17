@@ -129,7 +129,7 @@ test('rollback does not suggest overwriting an ignored replacement absent from t
 });
 
 test('rollback blocks discarding a staged addition when the working copy is gone or different', t => {
-  const { git, write, remove, save, rollback } = fixture(t);
+  const { git, write, remove, save, rollback, cwd, opts } = fixture(t);
   save();
   write('only-in-index.txt', 'only staged version');
   write('also-edited.txt', 'staged version');
@@ -139,6 +139,12 @@ test('rollback blocks discarding a staged addition when the working copy is gone
   const plan = rollback(0, '--dry-run');
   assert.equal(action(plan, 'only-in-index.txt', 'staged'), 'blocked');
   assert.equal(action(plan, 'also-edited.txt', 'staged'), 'blocked');
+  const before = snapshot(cwd);
+  const text = execFileSync(process.execPath, [cli, 'rollback', '--dry-run'], opts);
+  assert.match(text, /仅预览，未写入/);
+  assert.match(text, /需复核 \/ blocked.*only-in-index/);
+  assert.match(text, /暂存版本可能是唯一副本/);
+  assert.deepEqual(snapshot(cwd), before);
 });
 
 test('dry-run on save is rejected, not silently ignored', t => {
