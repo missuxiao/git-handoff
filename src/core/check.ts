@@ -1,5 +1,6 @@
 import { basename } from 'node:path/posix';
-import { diff } from './diff.js';
+import { resolveCheckpoint } from './checkpoint.js';
+import { diffFromCheckpoint } from './diff.js';
 
 const maxFiles = 20;
 const lockfiles = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml']);
@@ -12,7 +13,7 @@ function isProtected(path: string): boolean {
 }
 
 export async function check(cwd: string, id?: string) {
-  const delta = await diff(cwd, id);
+  const delta = diffFromCheckpoint(await resolveCheckpoint(cwd, id));
   const paths = new Set([...delta.addedUntracked, ...delta.removedUntracked]);
   for (const change of delta.staged) paths.add(change.path);
   for (const change of delta.working) paths.add(change.path);

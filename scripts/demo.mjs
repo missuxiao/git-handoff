@@ -53,6 +53,7 @@ try {
   mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
   writeFileSync(join(cwd, workflow), '# Demo only\n');
   const changes = handoff('diff', point.shortId);
+  assert.match(changes, /Changed before and after handoff: 1\s+! "button.txt"/);
   assert.ok(changes.includes('button.txt') && changes.includes(workflow));
   assert.ok(handoff('check', point.shortId).includes(workflow));
   const preview = handoff('rollback', point.shortId, '--dry-run');

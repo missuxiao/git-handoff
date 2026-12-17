@@ -20,6 +20,10 @@ The installed package provides `handoff`, `git handoff` and `git-handoff`. No Gi
 
 `save` prints a ready-to-copy command such as `handoff diff a7c2`. In `handoff list`, `*` marks the default and `-` indicates a branch or HEAD mismatch. Short IDs abbreviate the random part, not the start of the full ID.
 
+### Review unfinished work first
+
+If you had an uncommitted edit to `button.ts` and the same path changed again after handoff, `handoff diff` lists it first, above the separate staged and working changes. This is a path overlap, not proof of a line conflict or authorship. JSON exposes distinct paths in `overlapPaths`. This does not change `check` exit codes. Untracked files are still names only.
+
 ### Review before committing
 
 `handoff check [id]` requests review for more than 20 distinct changed paths or changes to root `.github/workflows/`, any `.env` or `.env.*` except `.env.example`, or any `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. Staged, working and untracked name changes count once per path; renames count both names. It never blocks commits. Existing untracked `.env` content edits and ignored untracked files are invisible.
@@ -55,7 +59,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.5.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.6.tgz" -- handoff welcome
 ```
 
 From the source checkout after `npm ci`, run `npm run demo` to try the CLI in a disposable repository. It verifies that an unexpected workflow triggers exit 1, previews the rollback scope, then exits successfully.

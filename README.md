@@ -28,6 +28,12 @@ handoff diff
 | `handoff rollback [编号] --dry-run` | 只预览两层分别会如何变化，不执行恢复 |
 | `handoff doctor` | 只读检查仓库、保存锁和检查点记录；不删锁、不自动修复 |
 
+### 先看交接前就在改的文件
+
+比如你已经改了 `button.ts`，交接后它又变了，同时新增了 `test.ts`。`handoff diff` 会把 `button.ts` 放在报告最前面，下面仍分开列出暂存区和工作区的变化。无需额外设置。
+
+这只表示**同一路径**在交接前有未提交的已跟踪改动，交接后又有可见变化，不代表同一行被覆盖，也不能判断作者。`--json` 的 `overlapPaths` 按路径去重，不影响 `check` 的退出码。未跟踪文件仍只记录名字。
+
 ### 不用猜编号
 
 `save` 会给出可直接复制的命令。忘了就运行 `handoff list`，看标签旁边的短号。`*` 是不填编号时的默认项，`-` 表示当前分支或提交不匹配。
@@ -82,7 +88,7 @@ handoff --help
 如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.5.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.6.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 

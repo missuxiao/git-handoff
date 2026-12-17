@@ -217,3 +217,41 @@ test('human output teaches the exact comparison command and marks the applicable
   git('switch', '-qc', 'other');
   assert.doesNotMatch(text('list'), new RegExp(`\\* ${id} `));
 });
+
+test('diff highlights only paths changed both before and after handoff, once per path', t => {
+  const { git, write, ok, cwd, env } = fixture(t);
+  const path = '-草稿 1.txt';
+  write(path, 'first draft');
+  write('untouched.txt', 'draft');
+  git('add', '--', path, 'untouched.txt');
+  write('a.txt', 'B');
+  git('add', 'a.txt');
+  write('a.txt', 'A'); // Working file matches HEAD, but the index has a draft.
+  write('notes.txt', 'untracked');
+  const point = ok('save');
+  assert.deepEqual(ok('diff').overlapPaths, []);
+  write(path, 'edit');
+  git('add', '--', path);
+  write(path, 'more edits');
+  write('a.txt', 'C');
+  write('notes.txt', 'not captured');
+  write('new.txt', 'new');
+  const before = git('status', '--porcelain=v1', '-z');
+  const report = ok('diff', point.shortId);
+  assert.deepEqual(report.overlapPaths, [path, 'a.txt']);
+  const text = execFileSync(process.execPath, [cli, 'diff', point.shortId], { cwd, env, encoding: 'utf8' });
+  assert.match(text.split('暂存区 / Staged:')[0], /交接前已有改动[\s\S]*-草稿 1.txt[\s\S]*a.txt/);
+  assert.equal(git('status', '--porcelain=v1', '-z'), before);
+  assert.equal(git('show', ':a.txt'), 'B');
+});
+
+test('overlap uses the selected checkpoint and includes working-only drafts, not clean baselines', t => {
+  const { write, ok } = fixture(t);
+  const clean = ok('save');
+  write('a.txt', 'draft');
+  const dirty = ok('save');
+  assert.deepEqual(ok('diff', clean.id).overlapPaths, []);
+  write('a.txt', 'A');
+  assert.deepEqual(ok('diff', dirty.id).overlapPaths, ['a.txt']);
+  assert.deepEqual(ok('diff', clean.id).overlapPaths, []);
+});

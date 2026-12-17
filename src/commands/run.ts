@@ -84,6 +84,10 @@ export async function run(args: string[]) {
       const d = await diff(cwd, arg);
       if (values.json) return console.log(JSON.stringify(d));
       console.log(`检查点 / Checkpoint  ${d.shortId}  ${display(d.label)}`);
+      if (d.overlapPaths.length) {
+        console.log(`交接前已有改动，之后又变化 / Changed before and after handoff: ${d.overlapPaths.length}`);
+        for (const path of d.overlapPaths) console.log(`  ! ${display(path)}`);
+      }
       for (const [title, changes] of [['暂存区 / Staged', d.staged], ['工作区 / Working', d.working]] as const) {
         console.log(`${title}: ${changes.length}`);
         for (const c of changes) console.log(`  ${c.status} ${display(c.path)}`);
