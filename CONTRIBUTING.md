@@ -32,4 +32,4 @@ The optional first step skips source archives and excludes generated files local
 
 - 一次解决一个问题，说明影响和未验证的部分。Keep each change focused. Describe its impact and anything not tested.
 - 修错先补回归测试。涉及 Git 写入时，只操作测试自己创建的临时仓库。For fixes, add a regression test first. Confine Git writes in tests to disposable repositories created by those tests.
-- 命令行为改变时，同步更新帮助和[中文](README.md)、[英文](README.en.md)说明。For CLI changes, update the help text and both READMEs.
+- 命令行为改变时，同步更新帮助和[英文](README.md)、[中文](docs/zh-CN.md)、[日文](docs/ja.md)说明。For CLI changes, update the help text and all three language versions of the README.
