@@ -5,6 +5,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
+// Source archives have no local Git metadata. Never discover a parent repository.
+if (!lstatSync(join(cwd, '.git'), { throwIfNoEntry: false })) {
+  console.log('未检测到源码仓库，跳过本地设置 / No source checkout; skipping setup. Try npm run demo.');
+  process.exit(0);
+}
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
 const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).replace(/\n$/, '');
 if (git('rev-parse', '--show-prefix') !== '') throw Error('Expected the source checkout root.');

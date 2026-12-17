@@ -4,6 +4,17 @@
 
 **把写了一半的代码交给 AI，不用先提交或藏进 stash。** `handoff save` 划一道交接线，`handoff diff` 列出现在和交接时相比有哪些文件变了。
 
+**第一次试用？** 需要 Node.js 22+、npm 和 Git。尚未发布到 npm。下载源码 ZIP 并解压，或克隆源码，在含 `package.json` 的目录运行：
+
+```sh
+npm ci
+npm run demo
+```
+
+如果是 Git 克隆，建议在 `npm ci` 前先运行 `npm run setup:local`，避免构建产物出现在源码仓库的待提交列表。ZIP 用户不用做这一步。
+
+演示会在临时仓库里改一个按钮、额外新增工作流文件，再报告哪些改动需要复核。它不需要你提供项目。想自己操作，先按下方「本地试用」设置 `handoff` 命令，再进入一个已有提交的 Git 仓库：
+
 ```sh
 handoff save "调整战斗系统"
 # 让 AI 编辑，先不要提交或切分支
@@ -96,18 +107,16 @@ handoff rollback --dry-run
 
 ## 本地试用 · Alpha
 
-尚未发布到 npm。需要 Node.js 22+、npm 和 Git。在源码根目录用 PowerShell 执行以下命令，入口只在当前窗口生效，不修改全局配置：
+完成上面的 `npm ci` 后，在源码根目录用 PowerShell 执行以下命令，入口只在当前窗口生效，不修改全局配置：
 
 ```powershell
-npm run setup:local  # 可选：仅源码贡献者使用，排除本地构建产物
-npm ci
-npm run welcome      # 自动编译，展示快速上手
+npm run build
 $tool = (Resolve-Path ./dist/bin/cli.js).Path
 function handoff { node $tool @args }
 handoff --help
 ```
 
-安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。详情页可以直接按数字切换，按回车或 Esc 返回菜单，按 `Q` 退出。大字标识只在启动时显示一次。
+源码用户可在源码目录运行 `npm run welcome`。安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。详情页可以直接按数字切换，按回车或 Esc 返回菜单，按 `Q` 退出。大字标识只在启动时显示一次。
 
 欢迎页根据终端或系统语言显示中文或英文。按 `L` 可随时切换当前页面的语言，不写入偏好设置。示例不会自动执行；只有 `2` 会实际检查当前目录。
 
@@ -116,13 +125,11 @@ handoff --help
 如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.8.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.9.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 
-想先看效果？在源码目录运行 `npm run demo`。演示在一次性临时仓库中模拟改按钮时额外新增工作流文件，预期 `check` 返回 1，再预览恢复范围，演示验证成功后返回 0。
-
-也可切换到一个**已有提交、使用普通分支**的可信测试仓库，执行上面的两条交接命令。通过本地安装包安装后，可直接使用三个入口，无需定义函数。
+源码 ZIP 本身不是 Git 仓库。设置好入口后，切换到一个**已有提交、使用普通分支**的可信测试仓库，再执行开头的 `handoff save` 和 `handoff diff`。通过本地安装包安装后，可直接使用三个入口，无需定义函数。
 
 ### 如何读懂结果
 
@@ -141,6 +148,6 @@ npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 - 一个工作目录一次一个任务。并行请分开分支和工作目录（`git worktree`），不要边保存边编辑。暂不支持子模块、稀疏检出、分离 HEAD 或合并冲突等状态。
 - 尚无实际写回、自定义规则或自动清理。目录迁移或记录损坏时会停止；存储与清理见[开发说明](docs/plan.md)。
 
-开发验证：`npm run typecheck`、`npm test`、`npm run test:pack`。`setup:local` 只在源码仓库的 Git 本地排除文件中追加依赖、编译产物、覆盖率报告和打包文件的规则，不会改全局设置。测试在独立临时仓库运行。无第三方运行时依赖。
+开发验证：`npm run typecheck`、`npm test`、`npm run test:pack`。`npm run setup:local` 对源码 ZIP 会直接跳过，只在源码仓库的 Git 本地排除文件中追加依赖、编译产物、覆盖率报告和打包文件的规则，不会改全局设置。测试在独立临时仓库运行。无第三方运行时依赖。
 
 [MIT](LICENSE) © [chiyu](https://github.com/missuxiao)

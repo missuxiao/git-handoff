@@ -24,9 +24,9 @@ npm test
 npm run test:pack
 ```
 
-首步可选，只在本仓库的 Git 排除文件里追加构建产物规则。`npm test` 会先编译；最后一步在临时目录离线安装并验证本地包。
+首步可选，源码 ZIP 会跳过这一步，只在本仓库的 Git 排除文件里追加构建产物规则。`npm test` 会先编译；最后一步在临时目录离线安装并验证本地包。
 
-The optional first step excludes generated files locally in this repository. `npm test` builds before testing. The last step installs and checks the local package offline in a temporary directory.
+The optional first step skips source archives and excludes generated files locally in this repository. `npm test` builds before testing. The last step installs and checks the local package offline in a temporary directory.
 
 ## 提交改动 · Opening a pull request
 

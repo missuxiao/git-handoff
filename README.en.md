@@ -4,6 +4,17 @@
 
 **Hand unfinished code to an AI agent without a WIP commit or a stash.** `handoff save` marks the handoff. `handoff diff` shows which files differ from that point now.
 
+**First time?** This alpha is not on npm. With Node.js 22+, npm and Git installed, unpack the source ZIP or clone the repository. In the directory containing `package.json`, run:
+
+```sh
+npm ci
+npm run demo
+```
+
+For a Git clone, run `npm run setup:local` before `npm ci` to keep generated files out of the checkout’s change list. Skip this for ZIPs.
+
+The demo edits a button and adds an unexpected workflow in a disposable repository. You don't need your own project. For real use, follow the local setup below and switch to a Git checkout with at least one commit:
+
 ```sh
 handoff save "tune combat"
 # Let the agent edit without committing or switching branches.
@@ -64,16 +75,18 @@ The installed package provides `handoff`, `git handoff` and `git-handoff`. No Gi
 
 ## Local alpha · not published to npm
 
-Use Node.js 22+, npm and Git. Build from the source root, then try it in a trusted repository on a branch with at least one commit:
+After `npm ci`, build from the source root and define the command for this shell:
 
 ```sh
-npm run setup:local  # optional: exclude build output in this source checkout
-npm ci
 npm run build
 tool="$PWD/dist/bin/cli.js"
 handoff() { node "$tool" "$@"; }
 handoff --help
-# Optionally cd into a test checkout now.
+```
+
+A source ZIP is not a Git checkout. Switch to a trusted Git repository on a branch with at least one commit before running:
+
+```sh
 handoff save "before refactor"
 # Edit files without committing or switching branches.
 handoff list
@@ -89,7 +102,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.8.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.9.tgz" -- handoff welcome
 ```
 
 From the source checkout after `npm ci`, run `npm run demo` to try the CLI in a disposable repository. It verifies that an unexpected workflow triggers exit 1, previews the rollback scope, then exits successfully.
@@ -100,6 +113,6 @@ Untracked files are recorded by name only. Edits to an existing untracked file a
 
 Use one task per worktree and separate branches for concurrent tasks. Pause edits during save and diff. Sparse checkouts, submodules, detached HEAD and conflicts are unsupported. Moving the checkout or damaging metadata may prevent access.
 
-Run `npm run typecheck`, `npm test` and `npm run test:pack` for development. `setup:local` only appends build exclusions to this source repository’s Git info/exclude. Tests use disposable repositories. No third-party runtime dependencies.
+Run `npm run typecheck`, `npm test` and `npm run test:pack` for development. `npm run setup:local` skips source ZIPs and only appends build exclusions to this source repository’s Git info/exclude. Tests use disposable repositories. No third-party runtime dependencies.
 
 [MIT](LICENSE) © [chiyu](https://github.com/missuxiao)
