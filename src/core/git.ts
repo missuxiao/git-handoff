@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -6,13 +6,24 @@ import { join, resolve } from 'node:path';
 export function git(cwd: string, args: string[]): string {
   let output: Buffer;
   try {
-    output = execFileSync('git', ['--no-pager', '--no-replace-objects', '-c', 'color.ui=false', ...args], {
+    const argv = ['--no-pager', '--no-replace-objects', '-c', 'color.ui=false', ...args];
+    const options = {
       cwd,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' },
-      stdio: 'pipe',
+      stdio: 'pipe' as const,
       windowsHide: true,
       maxBuffer: 64 * 1024 * 1024,
-    });
+    };
+    if (args[0] === 'for-each-ref') {
+      // Git can skip broken refs with a warning and still exit successfully.
+      const env = Object.fromEntries(Object.entries(options.env).filter(([key]) => !/^GIT_TRACE/i.test(key)));
+      const result = spawnSync('git', argv, { ...options, env });
+      if (result.error) throw result.error;
+      if (result.status !== 0 || result.stderr.length) throw new Error('Incomplete reference inventory.');
+      output = result.stdout;
+    } else {
+      output = execFileSync('git', argv, options);
+    }
   } catch (error) {
     // stderr can contain paths or even contents. Do not expose it in the CLI.
     const code = (error as NodeJS.ErrnoException).code;

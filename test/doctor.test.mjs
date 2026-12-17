@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,19 +21,20 @@ function fixture(t) {
     const { status, stdout, stderr } = spawnSync(process.execPath, [cli, 'doctor', '--json'], opts);
     assert.equal(status, expectedFailure ? 2 : 0, stdout + stderr);
     assert.ok(!(stdout + stderr).includes(basename(cwd)), 'diagnostic leaked repository path');
-    assert.doesNotMatch(stdout + stderr, /private-label|private-lock/);
+    assert.doesNotMatch(stdout + stderr, /private-label|private-lock|private-draft|private-broken/);
     const report = JSON.parse(stdout);
     assert.equal(report.ok, !expectedFailure);
     assert.ok(report.checks.every(c => typeof c.ok === 'boolean' && c.message.length > 0));
     if (expectedFailure) assert.ok(report.checks.some(c => c.name === expectedFailure && !c.ok));
     else assert.ok(report.checks.length >= 3 && report.checks.every(c => c.ok));
+    return report.checks.find(c => c.name === 'checkpoints');
   };
   const init = () => {
     git('init', '-q', '-b', 'main');
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'initial', '--allow-empty');
   };
   const save = () => JSON.parse(execFileSync(process.execPath, [cli, 'save', 'private-label', '--json'], opts));
-  return { init, git, diagnose, save, dir: join(cwd, '.git', 'git-handoff') };
+  return { cwd, opts, init, git, diagnose, save, dir: join(cwd, '.git', 'git-handoff') };
 }
 
 test('doctor rejects unsupported repositories and never initializes checkpoint storage', t => {
@@ -68,4 +69,105 @@ test('doctor reports a missing checkpoint ref without repairing or removing its 
   diagnose('checkpoints');
   assert.equal(readFileSync(file, 'utf8'), original);
   assert.equal(git('for-each-ref', 'refs/git-handoff/'), '');
+});
+
+const emptyCounts = { valid: 0, metadataOnly: 0, refOnly: 0, invalidMetadata: 0, invalidPair: 0 };
+
+test('doctor counts complete records under a save lock and ignores other worktree prefixes', t => {
+  const { git, init, save, diagnose, dir } = fixture(t);
+  init();
+  assert.deepEqual(diagnose().counts, emptyCounts);
+  const { id, oid } = save();
+  // Linked worktrees share the ref namespace, but not the first eight ID digits.
+  const foreign = (id[0] === '0' ? '1' : '0') + id.slice(1);
+  git('update-ref', 'refs/git-handoff/' + foreign, oid);
+  writeFileSync(join(dir, 'save.lock'), 'private-lock');
+  const checkpoint = diagnose('save.lock');
+  assert.deepEqual(checkpoint.counts, { ...emptyCounts, valid: 1 });
+  assert.equal(git('rev-parse', 'refs/git-handoff/' + foreign), oid);
+});
+
+test('doctor counts mixed failures once each without changing the checkout or evidence', t => {
+  const { cwd, git, init, save, diagnose, dir } = fixture(t);
+  init();
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  const tracked = join(cwd, 'tracked.txt');
+  const draft = join(cwd, 'private-draft');
+  writeFileSync(tracked, 'committed');
+  git('add', 'tracked.txt');
+  git('commit', '-qm', 'tracked');
+  writeFileSync(tracked, 'personal stash');
+  git('stash', 'push', '-qm', 'personal');
+  writeFileSync(tracked, 'index');
+  git('add', 'tracked.txt');
+  writeFileSync(tracked, 'worktree');
+  writeFileSync(draft, 'private-draft');
+  const [good, meta, ref, broken, mismatch] = Array.from({ length: 5 }, () => save());
+  git('update-ref', '-d', 'refs/git-handoff/' + meta.id, meta.oid);
+  unlinkSync(join(dir, ref.id + '.json'));
+  writeFileSync(join(dir, broken.id + '.json'), '{"private-broken":');
+  git('update-ref', 'refs/git-handoff/' + mismatch.id, 'HEAD', mismatch.oid);
+
+  const snapshot = () => ({
+    files: readdirSync(dir).sort().map(file => [file, readFileSync(join(dir, file))]),
+    refs: git('for-each-ref'), head: git('rev-parse', 'HEAD'), branch: git('symbolic-ref', 'HEAD'),
+    index: git('ls-files', '--stage', '-z'), stash: git('stash', 'list', '--format=%H'),
+    tracked: readFileSync(tracked), draft: readFileSync(draft),
+  });
+  const before = snapshot();
+  const result = diagnose('checkpoints');
+  assert.deepEqual(result.counts, { valid: 1, metadataOnly: 1, refOnly: 1, invalidMetadata: 1, invalidPair: 1 });
+  assert.ok(!JSON.stringify(result).includes(good.id));
+  assert.deepEqual(diagnose('checkpoints'), result);
+  assert.deepEqual(snapshot(), before);
+});
+
+test('doctor does not report zero for a changing or incomplete inventory', t => {
+  const { init, cwd, opts, save } = fixture(t);
+  init();
+  save();
+  // Inject a deterministic change at the Git boundary in the test subprocess only.
+  const preload = join(cwd, 'during-check.cjs');
+  writeFileSync(preload, `
+    const cp = require('node:child_process');
+    const original = cp.spawnSync;
+    cp.spawnSync = (command, args, options) => {
+      const result = original(command, args, options);
+      if (command === 'git' && args.includes('for-each-ref')) {
+        if (process.env.TEST_INSPECTION === 'change') {
+          require('node:fs').writeFileSync('.git/git-handoff/save.lock', 'private-lock');
+        } else {
+          result.stderr = Buffer.from('private-warning');
+        }
+      }
+      return result;
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  for (const [mode, reason] of [['warning', 'INSPECTION_FAILED'], ['change', 'STATE_CHANGED']]) {
+    const r = spawnSync(process.execPath, ['--require', preload, cli, 'doctor', '--json'], {
+      ...opts, env: { ...opts.env, TEST_INSPECTION: mode },
+    });
+    assert.equal(r.status, 2, r.stderr + r.stdout);
+    assert.doesNotMatch(r.stdout + r.stderr, /private-/);
+    const { checks } = JSON.parse(r.stdout);
+    if (mode === 'change') assert.equal(checks.find(c => c.name === 'save.lock').ok, false);
+    const check = checks.find(c => c.name === 'checkpoints');
+    assert.equal(check.reason, reason);
+    assert.equal(check.counts, undefined);
+  }
+});
+
+test('Git trace output does not invalidate a healthy reference inventory', t => {
+  const { init, opts, save } = fixture(t);
+  init();
+  save();
+  for (const command of ['list', 'doctor']) {
+    const r = spawnSync(process.execPath, [cli, command, '--json'], {
+      ...opts, env: { ...opts.env, GIT_TRACE: '1', GIT_TRACE2: '1' },
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.stderr, '');
+  }
 });

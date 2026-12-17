@@ -1,6 +1,6 @@
 {
   "name": "git-handoff",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "private": true,
   "description": "Compare Git staging and working files before and after an AI coding task",
   "author": "chiyu (https://github.com/missuxiao)",

@@ -1,9 +1,29 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { list } from './checkpoint.js';
+import { inspectCheckpoints } from './checkpoint.js';
 import { repository } from './git.js';
 
-type Check = { name: string; ok: boolean; message: string };
+type Counts = ReturnType<typeof inspectCheckpoints>['counts'];
+type Check = { name: string; ok: boolean; message: string; counts?: Counts; reason?: string };
+
+function lockState(gitDir: string) {
+  const dir = join(gitDir, 'git-handoff');
+  const storage = lstatSync(dir, { throwIfNoEntry: false });
+  if (storage && !storage.isDirectory()) throw new Error('Invalid storage directory.');
+  const lock = storage && lstatSync(join(dir, 'save.lock'), { throwIfNoEntry: false, bigint: true });
+  return lock ? `${lock.dev}:${lock.ino}:${lock.ctimeNs}` : undefined;
+}
+
+function describe(counts: Counts): Check {
+  const { valid, metadataOnly, refOnly, invalidMetadata, invalidPair } = counts;
+  const ok = !(metadataOnly || refOnly || invalidMetadata || invalidPair);
+  const zh = `可读取的检查点：${valid}`;
+  const en = `Readable checkpoints: ${valid}`;
+  const detail = ok ? `${zh} / ${en}` :
+    `${zh}；仅元数据 ${metadataOnly}，仅引用 ${refOnly}，元数据无效 ${invalidMetadata}，配对异常 ${invalidPair}。请等待保存结束再复查。 / ` +
+    `${en}; metadata only: ${metadataOnly}, ref only: ${refOnly}, invalid metadata: ${invalidMetadata}, invalid pair: ${invalidPair}. Recheck after saves finish.`;
+  return { name: 'checkpoints', ok, counts, message: detail };
+}
 
 /** Inspect the current worktree without creating storage, clearing locks or repairing refs. */
 export async function doctor(cwd: string): Promise<{ ok: boolean; checks: Check[] }> {
@@ -20,24 +40,31 @@ export async function doctor(cwd: string): Promise<{ ok: boolean; checks: Check[
   }
 
   try {
-    const dir = join(repo.gitDir, 'git-handoff');
-    const storage = lstatSync(dir, { throwIfNoEntry: false });
-    // Do not follow a redirected storage directory or infer staleness from a PID.
-    if (storage && !storage.isDirectory()) throw new Error('Invalid storage directory.');
-    const locked = storage && lstatSync(join(dir, 'save.lock'), { throwIfNoEntry: false });
-    checks.push({ name: 'save.lock', ok: !locked, message: locked
+    const before = lockState(repo.gitDir);
+    const lock: Check = { name: 'save.lock', ok: !before, message: before
       ? '检测到保存锁，请等待保存结束并重新检查 / Wait for saves to finish. Check for an interrupted save if the lock persists.'
-      : '无保存锁 / No save lock.' });
+      : '无保存锁 / No save lock.' };
+    checks.push(lock);
+    // Two observations can detect a moving target, not prove the absence of writers.
+    const first = inspectCheckpoints(repo);
+    const second = inspectCheckpoints(repo);
+    const lockChanged = before !== lockState(repo.gitDir);
+    if (lockChanged) {
+      lock.ok = false;
+      lock.message = '检查期间保存锁已变化，请稍后复查 / Save lock changed during inspection. Retry later.';
+    }
+    if (lockChanged || first.fingerprint !== second.fingerprint) {
+      checks.push({ name: 'checkpoints', ok: false, reason: 'STATE_CHANGED',
+        message: '检查期间记录或锁已变化，请稍后重试 / Records or lock changed during inspection. Retry later.' });
+    } else {
+      checks.push(describe(second.counts));
+    }
   } catch {
-    checks.push({ name: 'save.lock', ok: false, message: '检查存储目录和权限 / Check storage directory and permissions.' });
-  }
-
-  try {
-    const points = await list(repo.root);
-    checks.push({ name: 'checkpoints', ok: true, message: `可读取的检查点 / Readable checkpoints: ${points.length}` });
-  } catch {
-    checks.push({ name: 'checkpoints', ok: false,
-      message: '暂停保存，检查仓库位置、元数据和引用 / Pause saves and check repository location, metadata and refs/git-handoff/.' });
+    if (checks.length === 1) {
+      checks.push({ name: 'save.lock', ok: false, message: '检查存储目录和权限 / Check storage directory and permissions.' });
+    }
+    checks.push({ name: 'checkpoints', ok: false, reason: 'INSPECTION_FAILED',
+      message: '无法完整检查，请核对存储权限和 Git 引用 / Inspection incomplete. Check storage permissions and Git refs.' });
   }
   return { ok: checks.every(check => check.ok), checks };
 }

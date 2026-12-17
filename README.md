@@ -65,6 +65,10 @@ This version reads older checkpoints. Checkpoints saved with `--scope` use a new
 
 The installed package provides `handoff`, `git handoff` and `git-handoff`. No Git alias required. `handoff list` shows the latest checkpoints first. `handoff doctor` checks repository support, the save lock and checkpoint records without removing locks or repairing anything.
 
+If a save stopped before you saw confirmation, wait for other saves to finish, then run `handoff doctor` and `handoff list` before retrying. A lock alone doesn't mean a save is stuck. A complete checkpoint may exist even if nothing was printed.
+
+In `doctor --json`, the `checkpoints` check counts valid pairs, metadata without a Git ref, refs without metadata, invalid metadata and mismatched pairs. Counts are provisional during saves. A changing or unreadable inventory returns an error instead of a misleading zero. No automatic repair is performed.
+
 `save` prints a ready-to-copy command such as `handoff diff a7c2`. In `handoff list`, `*` marks the default and `-` indicates a branch or HEAD mismatch. Short IDs abbreviate the random part, not the start of the full ID.
 
 ### Review before committing
@@ -97,14 +101,14 @@ handoff diff
 
 From source, `npm run welcome` builds and opens the guide. After installation, run `handoff` in an interactive terminal or `handoff welcome`. Use ↑/↓ and Enter, or press `1` for examples, `2` for read-only diagnostics, `3` to understand the rollback preview, or `Q` to exit. From a detail page, jump directly to another number or press Enter or Esc for the menu. The banner appears only once.
 
-Some commands print Chinese and English side by side. The guide and check report use your locale. In the guide, press `L` to switch languages for this session. Examples are never executed; only `2` inspects the current directory.
+CLI messages, reports and the demo use Chinese for Chinese locales and English otherwise. Paths, labels, commands and `--json` output are unchanged. In the guide, press `L` to switch languages for this session. Examples are never executed; only `2` inspects the current directory.
 
 The HANDOFF banner appears when the guide starts, not during installation. It adapts to narrow panes and respects `NO_COLOR`. In CI, pipelines or terminals under 26 columns, `welcome` prints instructions without waiting for input.
 
 To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.9.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.10.tgz" -- handoff welcome
 ```
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.

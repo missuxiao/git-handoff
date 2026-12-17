@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatPreview } from '../dist/src/commands/preview-report.js';
 
-const preview = overrides => formatPreview({
+const preview = (overrides, lang = 'zh') => formatPreview({
   dryRun: true, id: '0'.repeat(24), shortId: 'abcd', label: '改按钮前',
   staged: [], working: [], addedUntracked: [], removedUntracked: [], actions: [], warnings: [],
   ...overrides,
-});
+}, lang);
 
 test('preview distinguishes the two layers, manual review and untracked names', () => {
   const report = preview({
@@ -20,13 +20,13 @@ test('preview distinguishes the two layers, manual review and untracked names', 
     addedUntracked: ['notes.txt'], removedUntracked: ['draft.txt'],
     warnings: ['Some paths require manual review.', 'Untracked files are names only; contents cannot be restored.'],
   });
-  assert.match(report, /Preview only.*abcd.*改按钮前/);
-  assert.match(report, /需复核.*Review.*2/);
+  assert.match(report, /仅预览.*abcd.*改按钮前/);
+  assert.match(report, /需复核.*2/);
   assert.match(report, /仅移出暂存区.*保留工作文件.*"new file"/);
-  assert.match(report, /工作区.*blocked.*"new file"/);
+  assert.match(report, /工作区.*需复核.*"new file"/);
   assert.match(report, /唯一副本/);
-  assert.match(report, /工作区.*restore.*"button.ts"/);
-  assert.match(report, /暂存区.*recreate.*"deleted"/);
+  assert.match(report, /工作区.*拟还原.*"button.ts"/);
+  assert.match(report, /暂存区.*拟重建.*"deleted"/);
   assert.match(report, /只记路径.*不能恢复内容/);
   assert.match(report, /新增.*"notes.txt"/);
   assert.match(report, /不再列为未跟踪.*"draft.txt"/);
@@ -50,4 +50,13 @@ test('paths, labels and unknown messages cannot inject terminal controls or new 
   assert.ok(report.includes('a \\"b\\"\\t\\r\\n\\u001b'));
   assert.match(report, /Other/);
   assert.match(report, /more/);
+});
+
+test('English preview explains blocked files without translating the label', () => {
+  const report = preview({ actions: [{ layer: 'working', action: 'blocked', path: 'a',
+    reason: 'Keep added working file; never delete it.' }] }, 'en');
+  assert.match(report, /Preview only.*改按钮前/);
+  assert.match(report, /working.*blocked/);
+  assert.match(report, /never delete it/);
+  assert.doesNotMatch(report.replace('改按钮前', ''), /\p{Script=Han}/u);
 });

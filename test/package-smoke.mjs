@@ -29,6 +29,9 @@ function npm(cwd, ...args) {
 try {
   const [pack] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', temp));
   const packed = new Set(pack.files.map(file => file.path));
+  for (const required of ['docs/demo.gif', 'docs/ja.md', 'docs/zh-CN.md', 'dist/src/commands/diagnostics.js']) {
+    assert.ok(packed.has(required), 'Missing release file: ' + required);
+  }
   for (const file of pack.files) {
     assert.doesNotMatch(file.path, /(^|\/)(?:\.local|\.git|PrivateMemory|node_modules)(\/|$)/i);
     if (file.path.startsWith('dist/')) {

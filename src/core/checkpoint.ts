@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeScopes, validStoredScopes } from './scope.js';
 import { git, repository, untracked } from './git.js';
@@ -98,14 +98,14 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
   }
 }
 
-function load(file: string, id: string, repo: Repo, reference: string | undefined): Checkpoint {
-  const invalid = new Error('Incomplete or invalid checkpoint. Check local metadata, repository location and refs/git-handoff/.');
-  if (!idPattern.test(id) || !id.startsWith(prefix(repo)) || !reference || !lstatSync(file).isFile()) throw invalid;
+const invalidMessage = 'Incomplete or invalid checkpoint. Check local metadata, repository location and refs/git-handoff/.';
+
+function parseMetadata(text: string, id: string, repo: Repo): Checkpoint | undefined {
   let p: Checkpoint;
   try {
-    p = JSON.parse(readFileSync(file, 'utf8'));
+    p = JSON.parse(text);
   } catch {
-    throw invalid;
+    return undefined;
   }
   if (!p || !(p.version === 1 && p.scopes === undefined || p.version === 2 && validStoredScopes(p.scopes)) ||
       p.id !== id || p.worktree !== repo.root ||
@@ -113,16 +113,17 @@ function load(file: string, id: string, repo: Repo, reference: string | undefine
       typeof p.createdAt !== 'string' || !Number.isFinite(Date.parse(p.createdAt)) ||
       new Date(p.createdAt).toISOString() !== p.createdAt ||
       ![p.head, p.oid, p.indexOid].every(s => typeof s === 'string' && oidPattern.test(s)) ||
-      !Array.isArray(p.untracked) || !p.untracked.every(s => typeof s === 'string' && s && !s.includes('\0'))) throw invalid;
-  const [oid, type, parents, symref] = reference.split('\t');
-  if (type !== 'commit' || symref || oid !== p.oid ||
-      (p.oid === p.head ? p.indexOid !== p.head : parents !== `${p.head} ${p.indexOid}`)) throw invalid;
+      !Array.isArray(p.untracked) || !p.untracked.every(s => typeof s === 'string' && s && !s.includes('\0'))) return undefined;
   return p;
 }
 
-function readAll(repo: Repo): Checkpoint[] {
-  const dir = storage(repo);
-  const result: Checkpoint[] = [];
+function matchesReference(p: Checkpoint, reference: string): boolean {
+  const [oid, type, parents, symref] = reference.split('\t');
+  return type === 'commit' && !symref && oid === p.oid &&
+    (p.oid === p.head ? p.indexOid === p.head : parents === `${p.head} ${p.indexOid}`);
+}
+
+function references(repo: Repo) {
   const records = new Map<string, string>();
   const format = '%(refname)%09%(objectname)%09%(objecttype)%09%(parent)%09%(symref)';
   const output = git(repo.root, ['for-each-ref', `--format=${format}`, `${refs}${prefix(repo)}*`]);
@@ -131,13 +132,59 @@ function readAll(repo: Repo): Checkpoint[] {
     const tab = line.indexOf('\t');
     records.set(line.slice(refs.length, tab), line.slice(tab + 1));
   }
-  for (const entry of existsSync(dir) ? readdirSync(dir) : []) {
-    if (!entry.endsWith('.json')) continue;
+  return records;
+}
+
+function metadataEntries(dir: string) {
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat) return [];
+  if (!stat.isDirectory()) throw new Error('Invalid checkpoint directory.');
+  return readdirSync(dir).filter(entry => entry.endsWith('.json')).sort();
+}
+
+// The strict reader and the diagnostic inventory share the same validation.
+// Only doctor may continue past a malformed record; other callers fail closed.
+function scan(repo: Repo, diagnostic: boolean) {
+  const dir = storage(repo);
+  const records = references(repo);
+  const result: Checkpoint[] = [];
+  const counts = { valid: 0, metadataOnly: 0, refOnly: 0, invalidMetadata: 0, invalidPair: 0 };
+  const digest = diagnostic ? createHash('sha256').update(JSON.stringify([...records])) : undefined;
+  for (const entry of metadataEntries(dir)) {
     const id = entry.slice(0, -5);
-    result.push(load(join(dir, entry), id, repo, records.get(id)));
+    const file = join(dir, entry);
+    const regular = idPattern.test(id) && id.startsWith(prefix(repo)) && lstatSync(file).isFile();
+    const text = regular ? readFileSync(file, 'utf8') : null;
+    digest?.update(JSON.stringify([entry, text]));
+    const point = text === null ? undefined : parseMetadata(text, id, repo);
+    const ref = records.get(id);
     records.delete(id);
+    if (!point) counts.invalidMetadata++;
+    else if (!ref) counts.metadataOnly++;
+    else if (!matchesReference(point, ref)) counts.invalidPair++;
+    else {
+      counts.valid++;
+      if (!diagnostic) result.push(point);
+      continue;
+    }
+    if (!diagnostic) throw new Error(invalidMessage);
   }
-  if (records.size) throw new Error('Missing checkpoint metadata. Inspect local checkpoint storage.');
+  if (!diagnostic && records.size) throw new Error('Missing checkpoint metadata. Inspect local checkpoint storage.');
+  for (const [id, ref] of records) {
+    const [oid, type, , symref] = ref.split('\t');
+    if (idPattern.test(id) && oidPattern.test(oid) && type === 'commit' && !symref) counts.refOnly++;
+    else counts.invalidPair++;
+  }
+  return { counts, result, fingerprint: digest?.digest('hex') };
+}
+
+export function inspectCheckpoints(repo: Repo) {
+  const { counts, fingerprint } = scan(repo, true);
+  return { counts, fingerprint };
+}
+
+function readAll(repo: Repo): Checkpoint[] {
+  const { result } = scan(repo, false);
   return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 

@@ -82,7 +82,7 @@ test('one session handles rapid navigation, including a failed check, without re
   assert.match(out, /node dist\/bin\/cli.js save/);
   assert.match(out, /无法打开 Git 工作区/);
   assert.match(out, /rollback --dry-run/);
-  assert.doesNotMatch(out, /Quick start|Check this|untracked|Preview only|Check Git/i);
+  assert.doesNotMatch(out, /Quick start|Check this|untracked|Preview only|Check Git|restore|recreate|remove|blocked/i);
 });
 
 test('L switches the current page and menu without changing user settings', async t => {

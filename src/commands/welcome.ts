@@ -1,3 +1,4 @@
+import { diagnostic } from './diagnostics.js';
 import { language } from './text.js';
 import { on } from 'node:events';
 import { emitKeypressEvents, type Key } from 'node:readline';
@@ -66,9 +67,7 @@ export async function welcome(cwd: string): Promise<void> {
         for (const check of report.checks) lines.push(`  ${check.ok ? '[OK]' : '[!]'} ${diagnostic(check, lang)}`);
       } else {
         lines.push(`    ${accent(`${entry} rollback --dry-run`)}`, '');
-        for (const [i, name] of ['restore', 'recreate', 'remove', 'blocked'].entries()) {
-          lines.push(`  ${name.padEnd(10)}${preview[i]}`);
-        }
+        for (const meaning of preview.slice(0, 4)) lines.push(`  • ${meaning}`);
         lines.push('', `  ${preview[4]}`);
       }
       lines.push('', `  ${back}`);
@@ -121,23 +120,3 @@ export async function welcome(cwd: string): Promise<void> {
     stdin.pause();
   }
 }
-
-function diagnostic(check: Awaited<ReturnType<typeof doctor>>['checks'][number], lang: keyof typeof copy) {
-  const [zh, en] = check.message.split(' / ');
-  if (lang === 'en') return en ?? zh;
-  if (check.name === 'repository' && !check.ok) {
-    return repositoryErrors.get(en) ?? '请检查 Git 安装、权限和仓库状态。';
-  }
-  return check.name === 'checkpoints' && check.ok ? `${zh}：${en.match(/\d+$/)?.[0]}` : zh;
-}
-
-const repositoryErrors = new Map([
-  ['Cannot open Git working tree. Check Git installation and repository.', '无法打开 Git 工作区，请检查 Git 安装和当前目录。'],
-  ['Cannot resolve HEAD. Make an initial commit first.', '请先完成仓库的首次提交。'],
-  ['Detached HEAD is not supported. Switch to a branch.', '请先切换到普通分支。'],
-  ['Git operation in progress. Finish it first.', '请先完成正在进行的 Git 操作。'],
-  ['Sparse checkout is not supported.', '暂不支持稀疏检出。'],
-  ['Unresolved merge conflict.', '请先解决合并冲突。'],
-  ['Unsupported index flags or conflicts.', '暂存区有不支持的标记或冲突。'],
-  ['Submodules are not supported.', '暂不支持子模块。'],
-]);

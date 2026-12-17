@@ -1,5 +1,15 @@
 name: Git Handoff
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: 'Run one supplemental macOS job (Intel does not validate ARM64)'
+        type: choice
+        required: true
+        default: arm64
+        options: [arm64, intel]
 permissions:
   contents: read
 jobs:
@@ -7,7 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Keep the automatic matrix intact. Never use arbitrary input as a runner label.
+        os: >-
+          ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-latest"]'
+              || inputs.architecture == 'intel' && '["macos-26-intel"]'
+              || '["macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

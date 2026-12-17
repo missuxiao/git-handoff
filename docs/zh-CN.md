@@ -74,14 +74,18 @@ handoff check
 | `handoff rollback [编号] --dry-run` | 只预览两层分别会如何变化，不执行恢复 |
 | `handoff doctor` | 只读检查仓库、保存锁和检查点记录；不删锁、不自动修复 |
 
+保存中断、没看到成功提示？先等其他保存结束，再运行 `handoff doctor` 和 `handoff list` 核对，避免重复保存。有锁不代表进程卡死；没有提示也不代表保存失败。
+
+`doctor --json` 的 `checkpoints` 项会分别统计完整记录、仅有元数据、仅有 Git 引用、元数据无效和配对异常。保存期间的统计只是临时观察。如果检查时记录发生变化或无法完整读取，命令会报错，不会把未知数量写成零。不会自动删锁或修复。
+
 ### 不用猜编号
 
 `save` 会给出可直接复制的命令。忘了就运行 `handoff list`，看标签旁边的短号。`*` 是不填编号时的默认项，`-` 表示当前分支或提交不匹配。
 
 ```text
 $ handoff save "修改按钮文案"
-已保存 / Saved  a7c2  "修改按钮文案"
-对比此处 / Compare: handoff diff a7c2
+已保存  a7c2  "修改按钮文案"
+对比此处: handoff diff a7c2
 ```
 
 短号通常为 4 位，不是完整编号的前四位。重号时 `list` 会显示更长的编号；旧短号不再唯一时会报错。自动化请用 `--json` 中的完整 `id`。JSON 可能包含本机路径、标签和文件名。
@@ -119,14 +123,14 @@ handoff --help
 
 源码用户可在源码目录运行 `npm run welcome`。安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。详情页可以直接按数字切换，按回车或 Esc 返回菜单，按 `Q` 退出。大字标识只在启动时显示一次。
 
-部分命令同时显示中文和英文。欢迎页和检查报告跟随系统语言。在欢迎页按 `L` 可随时切换当前页面的语言，不写入偏好设置。示例不会自动执行；只有 `2` 会实际检查当前目录。
+命令提示、报告和演示跟随终端或系统语言，中文环境显示中文，其他环境显示英文。文件名、标签、命令和 `--json` 输出保持原样。在欢迎页按 `L` 可随时切换当前页面的语言，不写入偏好设置。示例不会自动执行；只有 `2` 会实际检查当前目录。
 
 大字 HANDOFF 在加载包并启动欢迎页时显示，安装本身不弹窗。窄屏会缩小标识，设置 `NO_COLOR` 可关闭配色。管道、CI 或不足 26 列的终端只打印说明，不等按键。
 
 如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.9.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.10.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 
@@ -135,10 +139,10 @@ npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ### 如何读懂结果
 
 ```text
-暂存区 / Staged: 0
-工作区 / Working: 1
+暂存区: 0
+工作区: 1
   M "button.txt"
-  + 未跟踪 / Untracked: "notes.txt"
+  + 未跟踪: "notes.txt"
 ```
 
 `M` 修改、`A` 新增、`D` 删除。重命名按旧路径删除、新路径新增显示。这是**文件状态摘要**，不显示逐行补丁。两个区域都与各自的保存版本比较，同一文件可能出现两次。

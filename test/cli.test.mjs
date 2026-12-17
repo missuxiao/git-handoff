@@ -239,8 +239,8 @@ test('diff highlights only paths changed both before and after handoff, once per
   const before = git('status', '--porcelain=v1', '-z');
   const report = ok('diff', point.shortId);
   assert.deepEqual(report.overlapPaths, [path, 'a.txt']);
-  const text = execFileSync(process.execPath, [cli, 'diff', point.shortId], { cwd, env, encoding: 'utf8' });
-  assert.match(text.split('暂存区 / Staged:')[0], /交接前已有改动[\s\S]*-草稿 1.txt[\s\S]*a.txt/);
+  const text = execFileSync(process.execPath, [cli, 'diff', point.shortId], { cwd, env: { ...env, LC_ALL: 'zh_CN.UTF-8' }, encoding: 'utf8' });
+  assert.match(text.split('暂存区:')[0], /交接前已有改动[\s\S]*-草稿 1.txt[\s\S]*a.txt/);
   assert.equal(git('status', '--porcelain=v1', '-z'), before);
   assert.equal(git('show', ':a.txt'), 'B');
 });
@@ -270,4 +270,50 @@ test('a corrupt task scope cannot silently disable review or create a new checkp
   }
   fail('save');
   assert.equal(refs(), before);
+});
+
+test('human output follows locale without translating data or JSON', t => {
+  const { cwd, env, write } = fixture(t);
+  const run = (locale, exit, ...args) => {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd, env: { ...env, LC_ALL: locale, LANG: 'zh_CN.UTF-8' }, encoding: 'utf8',
+    });
+    assert.equal(result.status, exit, result.stderr);
+    return result.stdout + result.stderr;
+  };
+  const zh = (...args) => run('zh_CN.UTF-8', 0, ...args);
+  const en = (...args) => run('en_US.UTF-8', 0, ...args);
+  assert.match(zh('--help'), /保存检查点/);
+  assert.doesNotMatch(zh('--help'), /Quick start|Untracked|Save a checkpoint/);
+  assert.doesNotMatch(en('--help'), /\p{Script=Han}/u);
+  assert.match(run('zh', 2, 'save', '--scope'), /--scope.*路径/);
+  assert.match(run('zh', 2, '--hepl'), /未知选项/);
+  assert.match(run('zh', 2, 'diff'), /没有匹配/);
+  assert.match(run('zh', 2, 'save', '--scope', '../bad'), /相对路径/);
+  assert.match(run('zh', 2, 'rollback'), /仅支持预览/);
+  assert.doesNotMatch(run('en', 2, 'rollback'), /\p{Script=Han}/u);
+  assert.equal(run('zh', 2, 'rollback', '--json'), run('en', 2, 'rollback', '--json'));
+  write('a.txt', 'draft');
+  write('extra', 'untracked');
+  const saved = zh('save', 'ui / api', '--scope', 'a.txt');
+  assert.match(saved, /已保存.*"ui \/ api"/);
+  assert.doesNotMatch(saved, /Saved|Scope|Compare|Names only/);
+  assert.doesNotMatch(en('save', 'ui / api'), /\p{Script=Han}/u);
+  write('a.txt', 'edited');
+  write('notes.txt', 'notes');
+  for (const args of [['list'], ['diff'], ['doctor'], ['rollback', '--dry-run']]) {
+    assert.doesNotMatch(en(...args), /\p{Script=Han}/u);
+    assert.doesNotMatch(zh(...args), /Label|Default|Compare|Staged|Working|Untracked|Supported|Readable|Preview|restore|save lock/i);
+    assert.equal(zh(...args, '--json'), en(...args, '--json'));
+  }
+  assert.match(zh('doctor'), /可读取的检查点.*2/);
+  assert.match(en('diff'), /Changed before and after handoff: 1/);
+  assert.match(zh('diff'), /交接前已有改动/);
+});
+
+test('option terminator makes --json positional', t => {
+  const { cwd, env } = fixture(t);
+  const p = spawnSync(process.execPath, [cli, 'unknown', '--', '--json'], { cwd, env: {...env, LC_ALL:'en_US.UTF-8'}, encoding:'utf8' });
+  assert.equal(p.status, 2);
+  assert.match(p.stderr, /^Error:/);
 });

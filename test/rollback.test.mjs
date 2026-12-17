@@ -140,9 +140,11 @@ test('rollback blocks discarding a staged addition when the working copy is gone
   assert.equal(action(plan, 'only-in-index.txt', 'staged'), 'blocked');
   assert.equal(action(plan, 'also-edited.txt', 'staged'), 'blocked');
   const before = snapshot(cwd);
-  const text = execFileSync(process.execPath, [cli, 'rollback', '--dry-run'], opts);
+  const text = execFileSync(process.execPath, [cli, 'rollback', '--dry-run'], {
+    ...opts, env: { ...opts.env, LC_ALL: 'zh_CN.UTF-8' },
+  });
   assert.match(text, /仅预览，未写入/);
-  assert.match(text, /需复核 \/ blocked.*only-in-index/);
+  assert.match(text, /暂存区 · 需复核.*only-in-index/);
   assert.match(text, /暂存版本可能是唯一副本/);
   assert.deepEqual(snapshot(cwd), before);
 });
