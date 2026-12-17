@@ -255,3 +255,19 @@ test('overlap uses the selected checkpoint and includes working-only drafts, not
   assert.deepEqual(ok('diff', dirty.id).overlapPaths, ['a.txt']);
   assert.deepEqual(ok('diff', clean.id).overlapPaths, []);
 });
+
+test('a corrupt task scope cannot silently disable review or create a new checkpoint', t => {
+  const { git, ok, fail, cwd } = fixture(t);
+  const original = ok('save', 'legacy');
+  const file = join(cwd, '.git', 'git-handoff', `${original.id}.json`);
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  const refs = () => git('for-each-ref', 'refs/git-handoff');
+  const before = refs();
+  for (const bad of [{ version: 1, scopes: ['src'] }, { version: 2 }, { version: 2, scopes: [] },
+    { version: 2, scopes: ['src/../other'] }, { version: 2, scopes: [false] }]) {
+    writeFileSync(file, JSON.stringify({ ...record, ...bad }));
+    fail('check');
+  }
+  fail('save');
+  assert.equal(refs(), before);
+});

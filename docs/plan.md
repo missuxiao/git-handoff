@@ -2,9 +2,11 @@
 
 ## 已实现
 
-`save [label]`、`list`、`diff [id]`、`check [id]`、`rollback [id] --dry-run`、`welcome`、只读 `doctor` 和 `--json`。免初始化，命令只负责显示，核心模块分管 Git、检查点与差异。严格 TypeScript、ESM、Node.js 22+，使用内置测试工具。未发布到 npm。
+`save [label] [--scope path]...`、`list`、`diff [id]`、`check [id]`、`rollback [id] --dry-run`、`welcome`、只读 `doctor` 和 `--json`。免初始化，命令只负责显示，核心模块分管 Git、检查点与差异。严格 TypeScript、ESM、Node.js 22+，使用内置测试工具。未发布到 npm。
 
 `diff` 优先展示交接前后重叠路径：保存时暂存树、工作树相对 HEAD 的路径并集，取与交接后可见变化路径的交集。仅比较路径，不作冲突或作者判断。干净基线和无变化时跳过历史树比较。
+
+`save --scope src/login --scope test/login` 为该检查点记录预期范围，不缩小快照、差异或恢复预览。`check` 对可见变化路径去重，精确匹配范围或其 `/` 子路径（区分大小写），越界返回 1。未指定范围继续写 v1；有范围写 v2，旧程序拒绝读取，避免漏报。格式损坏时停止。见 [范围测试](../test/scope.test.mjs)。
 
 ### 验收案例
 

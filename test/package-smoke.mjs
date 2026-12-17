@@ -55,7 +55,7 @@ try {
   }
   assert.match(git('handoff', 'welcome'), /handoff save/);
   assert.deepEqual(git('status', '--porcelain'), '');
-  const saved = JSON.parse(git('handoff', 'save', 'smoke', '--json'));
+  const saved = JSON.parse(git('handoff', 'save', 'smoke', '--scope', 'sample.txt', '--json'));
   assert.match(saved.shortId, /^[a-f0-9]{4}$/);
   assert.ok(saved.id);
   writeFileSync(file, 'edited');
@@ -73,6 +73,7 @@ try {
     cwd: repo, env, encoding: 'utf8', windowsHide: true,
   });
   assert.equal(review.status, 1, review.stderr);
+  assert.deepEqual(JSON.parse(review.stdout).outOfScopePaths, ['yarn.lock']);
   assert.deepEqual(JSON.parse(review.stdout).protectedPaths, ['yarn.lock']);
   console.log('Offline package smoke passed: handoff, git-handoff, git handoff.');
 } finally {

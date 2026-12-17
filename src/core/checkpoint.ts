@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { normalizeScopes, validStoredScopes } from './scope.js';
 import { git, repository, untracked } from './git.js';
 
 type Repo = ReturnType<typeof repository>;
 export interface Checkpoint {
-  version: 1;
+  version: 1 | 2;
+  scopes?: string[];
   id: string;
   label: string;
   createdAt: string;
@@ -48,7 +50,8 @@ function verifySnapshot(repo: Repo, point: Checkpoint): void {
   git(repo.root, [...diff, '--cached', point.indexOid, '--']);
 }
 
-export async function save(cwd: string, label = ''): Promise<Checkpoint & { shortId: string }> {
+export async function save(cwd: string, label = '', requestedScopes: string[] = []): Promise<Checkpoint & { shortId: string }> {
+  const scopes = normalizeScopes(requestedScopes);
   if (!labelPattern.test(label)) throw new Error('Label must be at most 160 characters without control characters.');
   const repo = repository(cwd);
   const dir = storage(repo);
@@ -75,7 +78,9 @@ export async function save(cwd: string, label = ''): Promise<Checkpoint & { shor
       indexOid = parents[1];
     }
     const point: Checkpoint = {
-      version: 1, id, label, createdAt: new Date().toISOString(), head: repo.head,
+      // Older clients must reject scoped records rather than silently skipping review.
+      ...(scopes.length ? { version: 2 as const, scopes } : { version: 1 as const }),
+      id, label, createdAt: new Date().toISOString(), head: repo.head,
       branch: repo.branch, worktree: repo.root, oid: stash || repo.head, indexOid, untracked: paths,
     };
     verifySnapshot(repo, point);
@@ -102,7 +107,8 @@ function load(file: string, id: string, repo: Repo, reference: string | undefine
   } catch {
     throw invalid;
   }
-  if (!p || p.version !== 1 || p.id !== id || p.worktree !== repo.root ||
+  if (!p || !(p.version === 1 && p.scopes === undefined || p.version === 2 && validStoredScopes(p.scopes)) ||
+      p.id !== id || p.worktree !== repo.root ||
       typeof p.label !== 'string' || !labelPattern.test(p.label) || typeof p.branch !== 'string' ||
       typeof p.createdAt !== 'string' || !Number.isFinite(Date.parse(p.createdAt)) ||
       new Date(p.createdAt).toISOString() !== p.createdAt ||

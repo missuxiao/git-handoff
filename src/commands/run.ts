@@ -9,10 +9,12 @@ import { welcome } from './welcome.js';
 
 const help = `Git Handoff · AI 编程前后对比 / Compare a Git handoff
   handoff welcome        使用引导 / Quick start
-  handoff save [label]   保存检查点 / Save a checkpoint
+  handoff save [label] [--scope path]...
+                         保存检查点 / Save a checkpoint
+  --scope src/login      可重复，仓库根相对路径 / Repeatable repo-relative path for check
   handoff list           列出短编号 / List checkpoints and short IDs
   handoff diff [id]      对比最近或指定检查点 / Compare file status
-  handoff check [id]     检查受保护路径及变更数量 / Check paths and file count
+  handoff check [id]     检查范围、受保护路径及数量 / Check scope, protected paths and count
   handoff rollback [id] --dry-run
                          仅预览，不改文件 / Preview only, no writes
   handoff doctor         只读自检 / Diagnose repository and checkpoints
@@ -26,9 +28,14 @@ function display(value: string) {
   return JSON.stringify(value).replace(/[\p{Cc}\p{Cf}]/gu, c => `\\u{${c.codePointAt(0)!.toString(16)}}`);
 }
 
+function printScopes(scopes?: string[]) {
+  if (scopes) console.log(`  任务范围 / Scope: ${scopes.map(display).join(', ')}`);
+}
+
 export async function run(args: string[]) {
   try {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+      scope: { type: 'string', multiple: true },
       'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help) return console.log(help);
@@ -37,6 +44,7 @@ export async function run(args: string[]) {
       return console.log(help);
     }
     const [command, arg] = positionals;
+    if (values.scope && command !== 'save') throw new Error('--scope is only valid for save.');
     if (values['dry-run'] && command !== 'rollback') throw new Error('--dry-run is only valid for rollback.');
     if (positionals.length > 2 || (['list', 'doctor', 'welcome'].includes(command) && arg !== undefined)) {
       throw new Error('Too many arguments. See --help.');
@@ -51,9 +59,10 @@ export async function run(args: string[]) {
       if (values.json) return console.log(JSON.stringify(plan));
       console.log(formatPreview(plan));
     } else if (command === 'save') {
-      const point = await save(cwd, arg);
+      const point = await save(cwd, arg, values.scope);
       if (values.json) return console.log(JSON.stringify(point));
       console.log(`已保存 / Saved  ${point.shortId}  ${display(point.label)}`);
+      printScopes(point.scopes);
       console.log(`对比此处 / Compare: handoff diff ${point.shortId}`);
       if (point.untracked.length) {
         console.log(`未跟踪，仅记录路径 / Names only, not backed up: ${point.untracked.length}`);
@@ -67,6 +76,7 @@ export async function run(args: string[]) {
       for (const p of points) {
         const marker = p.isDefault ? '*' : p.available ? ' ' : '-';
         console.log(`${marker} ${p.shortId}  ${display(p.label)}  ${p.createdAt}  ${display(p.branch.replace(/^refs\/heads\//, ''))}@${p.head.slice(0, 8)}`);
+        printScopes(p.scopes);
       }
       console.log('* 默认 / Default    - 不匹配当前分支或提交 / Unavailable');
       const example = points.find(p => p.available);
@@ -78,6 +88,8 @@ export async function run(args: string[]) {
       if (values.json) return console.log(JSON.stringify(report));
       console.log(`检查点 / Checkpoint  ${report.shortId}  ${display(report.label)}`);
       console.log(`${report.ok ? '通过 / Pass' : '请复核 / Review'} · 变更路径 / Changed paths: ${report.files}`);
+      printScopes(report.scopes);
+      for (const path of report.outOfScopePaths ?? []) console.log(`  ! 超出范围 / Out of scope: ${display(path)}`);
       if (report.overLimit) console.log(`  ! 超过上限 / Limit exceeded: ${report.maxFiles}`);
       for (const path of report.protectedPaths) console.log(`  ! 受保护 / Protected: ${display(path)}`);
     } else if (command === 'diff') {

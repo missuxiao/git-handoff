@@ -16,13 +16,14 @@ const opts = { cwd, env, encoding: 'utf8', stdio: 'pipe', windowsHide: true };
 const git = (...args) => execFileSync('git', args, opts);
 
 function handoff(...args) {
-  console.log(`\n$ handoff ${args.join(' ')}`);
+  const json = args.includes('--json');
+  if (!json) console.log(`\n$ handoff ${args.join(' ')}`);
   const result = spawnSync(process.execPath, [cli, ...args], opts);
   if (result.error) throw result.error;
-  process.stdout.write(result.stdout);
+  if (!json) process.stdout.write(result.stdout);
   process.stderr.write(result.stderr);
   assert.equal(result.status, args[0] === 'check' ? 1 : 0, `Unexpected exit for ${args[0]}`);
-  return result.stdout + result.stderr;
+  return json ? JSON.parse(result.stdout) : result.stdout + result.stderr;
 }
 
 try {
@@ -39,15 +40,20 @@ try {
   git('add', 'button.txt');
   writeFileSync(file, 'Save draft\n');
 
-  console.log('临时仓库 / Demo repo: button.txt → staged “Save”, working “Save draft”');
-  const saved = handoff('save', 'before-edit');
+  console.log('临时仓库 / Demo repo: button.txt · 上次提交 / HEAD “Go” → 暂存 / Staged “Save” → 工作区 / Working “Save draft”');
+  const saved = handoff('save', 'before-edit', '--scope', 'button.txt');
   const listed = handoff('list');
-  const [point] = JSON.parse(execFileSync(process.execPath, [cli, 'list', '--json'], opts));
+  const [point] = handoff('list', '--json');
   assert.match(point.shortId, /^[a-f0-9]{4}$/);
   assert.ok(saved.includes(point.shortId) && listed.includes(point.shortId));
+  console.log('\n保存后还没动文件 / No edits since save');
+  const baseline = handoff('diff', point.shortId);
+  assert.match(baseline, /Staged: 0\s+工作区 \/ Working: 0/);
+  assert.doesNotMatch(baseline, /Changed before and after handoff|button\.txt|[Uu]ntracked:/);
+  assert.equal(git('show', ':button.txt'), 'Save\n');
   assert.equal(readFileSync(file, 'utf8'), 'Save draft\n');
 
-  console.log('\n模拟编辑 / Simulated edits: button.txt + a new workflow');
+  console.log('\n交接后 / After handoff: button.txt → “Save changes” + .github/workflows/demo.yml');
   writeFileSync(file, 'Save changes\n');
   const workflow = '.github/workflows/demo.yml';
   mkdirSync(join(cwd, '.github', 'workflows'), { recursive: true });
@@ -56,13 +62,17 @@ try {
   assert.match(changes, /Changed before and after handoff: 1\s+! "button.txt"/);
   assert.ok(changes.includes('button.txt') && changes.includes(workflow));
   assert.ok(handoff('check', point.shortId).includes(workflow));
+  const report = handoff('check', point.shortId, '--json');
+  assert.deepEqual(report.protectedPaths, [workflow]);
+  assert.deepEqual(report.outOfScopePaths, [workflow]);
   const preview = handoff('rollback', point.shortId, '--dry-run');
   assert.ok(preview.includes('button.txt') && preview.includes(workflow));
   assert.equal(git('rev-parse', 'HEAD'), head);
   assert.equal(git('show', ':button.txt'), 'Save\n');
   assert.equal(readFileSync(file, 'utf8'), 'Save changes\n');
+  assert.equal(readFileSync(join(cwd, workflow), 'utf8'), '# Demo only\n');
   assert.equal(git('ls-files', '--others', '--exclude-standard').trimEnd(), workflow);
-  console.log('\n预期结果 / Expected: check returned 1. Review the workflow before committing.');
+  console.log('\n工作流受保护且超出范围，文件未被改写。/ check exited 1: workflow protected and out of scope. Files unchanged.');
 } finally {
   rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
 }
