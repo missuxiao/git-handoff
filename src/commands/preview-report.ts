@@ -1,3 +1,4 @@
+import { display as quote } from './text.js';
 import type { previewRollback } from '../core/rollback.js';
 
 type Plan = Awaited<ReturnType<typeof previewRollback>>;
@@ -20,10 +21,6 @@ const labels = {
   remove: '仅移出暂存区，保留工作文件 / unstage only, keep working file',
   blocked: '需复核 / blocked',
 };
-
-function quote(value: string): string {
-  return JSON.stringify(value).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, c => `\\u{${c.codePointAt(0)!.toString(16)}}`);
-}
 
 export function formatPreview(plan: Plan): string {
   const blocked = plan.actions.filter(a => a.action === 'blocked').length;

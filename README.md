@@ -10,6 +10,10 @@ handoff save "调整战斗系统"
 handoff diff
 ```
 
+提交前运行 `handoff check`。下面是 `npm run demo` 的报告示例（按实际输出排版）。同一路径的提醒合并在一行：`!` 表示需要复核，`i` 提示交接前就有改动，单独出现不会导致检查失败。报告跟随终端或系统语言。`check --json` 保留原有检查字段；脚本要取重叠路径请用 `diff --json`。
+
+![检查示例：工作流文件既超出任务范围又受保护，按钮文件在交接前已有改动](docs/check-zh.png)
+
 ## `save` 怎么知道我之前改过什么？
 
 假设战斗系统的 `src/combat.ts` 里，攻击力上次提交时是 100。你调到 120，还没提交就交给了 AI。回来一看，攻击力是 150。
@@ -112,7 +116,7 @@ handoff --help
 如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.7.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.8.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 

@@ -1,3 +1,5 @@
+import { formatCheck } from './check-report.js';
+import { display } from './text.js';
 import { parseArgs } from 'node:util';
 import { check } from '../core/check.js';
 import { checkpointMenu, save } from '../core/checkpoint.js';
@@ -23,10 +25,6 @@ const help = `Git Handoff · AI 编程前后对比 / Compare a Git handoff
 退出码 / Exit: 0 OK · 1 check: review changes · 2 error
 Aliases: git handoff, git-handoff
 Untracked: names only, not contents. 未跟踪文件只记录路径，不备份内容。`;
-
-function display(value: string) {
-  return JSON.stringify(value).replace(/[\p{Cc}\p{Cf}]/gu, c => `\\u{${c.codePointAt(0)!.toString(16)}}`);
-}
 
 function printScopes(scopes?: string[]) {
   if (scopes) console.log(`  任务范围 / Scope: ${scopes.map(display).join(', ')}`);
@@ -83,15 +81,9 @@ export async function run(args: string[]) {
       if (!example) console.log('当前没有匹配项 / No match. → handoff save');
       else console.log(`指定对比 / Compare: handoff diff ${example.shortId}`);
     } else if (command === 'check') {
-      const report = await check(cwd, arg);
-      if (!report.ok) process.exitCode = 1;
-      if (values.json) return console.log(JSON.stringify(report));
-      console.log(`检查点 / Checkpoint  ${report.shortId}  ${display(report.label)}`);
-      console.log(`${report.ok ? '通过 / Pass' : '请复核 / Review'} · 变更路径 / Changed paths: ${report.files}`);
-      printScopes(report.scopes);
-      for (const path of report.outOfScopePaths ?? []) console.log(`  ! 超出范围 / Out of scope: ${display(path)}`);
-      if (report.overLimit) console.log(`  ! 超过上限 / Limit exceeded: ${report.maxFiles}`);
-      for (const path of report.protectedPaths) console.log(`  ! 受保护 / Protected: ${display(path)}`);
+      const review = await check(cwd, arg, !values.json);
+      if (!review.report.ok) process.exitCode = 1;
+      console.log(values.json ? JSON.stringify(review.report) : formatCheck(review));
     } else if (command === 'diff') {
       const d = await diff(cwd, arg);
       if (values.json) return console.log(JSON.stringify(d));

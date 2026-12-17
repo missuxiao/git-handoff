@@ -10,6 +10,10 @@ handoff save "tune combat"
 handoff diff
 ```
 
+Run `handoff check` before committing. The example below is rendered from `npm run demo`. A path appears once with all reasons. `!` means review; `i` means the file already had unfinished work. An `i` alone does not fail the check. The text report uses your locale; `check --json` keeps its policy fields. For overlap data use `diff --json`.
+
+![Review: one workflow is both protected and out of scope. The button file had unfinished edits.](docs/check-en.png)
+
 ## How does `save` know what I changed earlier?
 
 Suppose attack power in `src/combat.ts` was 100 in the last commit. You raised it to 120 and handed off the combat system without committing. Now it's 150.
@@ -85,7 +89,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.7.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.8.tgz" -- handoff welcome
 ```
 
 From the source checkout after `npm ci`, run `npm run demo` to try the CLI in a disposable repository. It verifies that an unexpected workflow triggers exit 1, previews the rollback scope, then exits successfully.

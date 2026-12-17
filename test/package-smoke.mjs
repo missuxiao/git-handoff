@@ -1,9 +1,9 @@
 // Run after the build. Exercise the actual tarball, not a link to the source checkout.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -28,7 +28,22 @@ function npm(cwd, ...args) {
 }
 try {
   const [pack] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', temp));
+  const packed = new Set(pack.files.map(file => file.path));
   for (const file of pack.files) {
+    assert.doesNotMatch(file.path, /(^|\/)(?:\.local|\.git|PrivateMemory|node_modules)(\/|$)/i);
+    if (file.path.startsWith('dist/')) {
+      assert.match(file.path, /^dist\/(bin|src)\/.+\.js$/);
+      const source = file.path.slice(5, -3) + '.ts';
+      assert.ok(existsSync(join(root, source)), `Stale build output: ${file.path}`);
+    }
+    if (file.path.endsWith('.md')) {
+      const markdown = readFileSync(join(root, file.path), 'utf8');
+      for (const [, target] of markdown.matchAll(/\]\(([^\s)]+)\)/g)) {
+        if (/^(https?:|mailto:|#)/i.test(target)) continue;
+        const relative = posix.join(posix.dirname(file.path), target.split('#')[0]);
+        assert.ok(packed.has(relative), `Broken local link in ${file.path}: ${target}`);
+      }
+    }
     assert.doesNotMatch(file.path, /(^|\/)(?:\.gitignore|\.npmignore|AGENTS\.md|HANDOFF\.md)$/i);
   }
   writeFileSync(join(temp, 'package.json'), '{"private":true}');

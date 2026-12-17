@@ -36,7 +36,12 @@ function fixture(t) {
   write('package-lock.json');
   git('add', '.');
   git('commit', '-qm', 'base');
-  return { write, run, git };
+  const human = (status, lang) => {
+    const result = spawnSync(process.execPath, [cli, 'check'], { ...opts, env: { ...env, LC_ALL: lang } });
+    assert.equal(result.status, status, result.stderr);
+    return result.stdout;
+  };
+  return { write, run, git, human };
 }
 
 test('check returns 2 without a matching checkpoint and counts distinct paths at the 20-file boundary', t => {
@@ -74,4 +79,34 @@ test('check reports protected path changes across layers, including rename and u
   assert.equal(report.overLimit, false);
   assert.deepEqual(report.protectedPaths, [...paths, 'sub/.env.local', 'package-lock.json'].sort());
   assert.equal(git('status', '--porcelain=v1', '-z'), before);
+});
+
+test('check groups every reason for a path in one localized line, without changing JSON', t => {
+  const { write, run, human } = fixture(t);
+  write('package-lock.json', 'draft');
+  write('notes.txt', 'untracked draft');
+  const saved = run(0, 'save', 'task', '--scope', 'src');
+  write('package-lock.json', 'edited');
+  const zh = human(1, 'zh_CN');
+  assert.equal(zh.match(/package-lock\.json/g)?.length, 1);
+  assert.match(zh, /package-lock\.json.*超出范围.*受保护.*交接前已有改动/);
+  assert.match(zh, /未跟踪.*内容/);
+  assert.ok(zh.includes(`handoff diff ${saved.shortId}`));
+  assert.doesNotMatch(zh, /Protected|Review/);
+  const en = human(1, 'en_US');
+  assert.match(en, /package-lock\.json.*Out of scope.*Protected.*Unfinished at handoff/);
+  assert.doesNotMatch(en, /[\u4e00-\u9fff]/);
+  const json = run(1, 'check');
+  assert.equal(json.files, 1);
+  assert.deepEqual(json.outOfScopePaths, json.protectedPaths);
+  assert.ok(!('overlapPaths' in json));
+});
+
+test('overlap alone is informational, not a failing check', t => {
+  const { write, run, human } = fixture(t);
+  write('a.txt', 'draft');
+  run(0, 'save');
+  assert.doesNotMatch(human(0, 'en_US'), /a\.txt|handoff diff/);
+  write('a.txt', 'edited');
+  assert.match(human(0, 'en_US'), /Pass[\s\S]*a\.txt.*Unfinished at handoff/);
 });

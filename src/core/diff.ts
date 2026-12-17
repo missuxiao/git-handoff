@@ -25,8 +25,16 @@ function changes(root: string, baseline: string, staged: boolean): Change[] {
 export async function diff(cwd: string, id?: string) {
   const point = await resolveCheckpoint(cwd, id);
   const delta = diffFromCheckpoint(point);
+  return { ...delta, overlapPaths: overlappingPaths(point, changedPaths(delta)) };
+}
+
+export function changedPaths(delta: ReturnType<typeof diffFromCheckpoint>) {
   const changed = new Set([...delta.staged, ...delta.working].map(c => c.path));
   for (const path of [...delta.addedUntracked, ...delta.removedUntracked]) changed.add(path);
+  return changed;
+}
+
+export function overlappingPaths(point: Awaited<ReturnType<typeof resolveCheckpoint>>, changed: Set<string>) {
   const overlap = new Set<string>();
   // A staged draft can exist even when the saved working file matches HEAD.
   // Compare immutable trees, not the current index, to find both kinds of draft.
@@ -39,7 +47,7 @@ export async function diff(cwd: string, id?: string) {
       for (const path of names.split('\0')) if (changed.has(path)) overlap.add(path);
     }
   }
-  return { ...delta, overlapPaths: [...overlap].sort() };
+  return [...overlap].sort();
 }
 
 export function diffFromCheckpoint(checkpoint: Awaited<ReturnType<typeof resolveCheckpoint>>) {

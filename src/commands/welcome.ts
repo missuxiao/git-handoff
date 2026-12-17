@@ -1,3 +1,4 @@
+import { language } from './text.js';
 import { on } from 'node:events';
 import { emitKeypressEvents, type Key } from 'node:readline';
 import { doctor } from '../core/doctor.js';
@@ -34,9 +35,7 @@ export async function welcome(cwd: string): Promise<void> {
   const color = interactive && process.env.NO_COLOR === undefined;
   const compact = !interactive || (stdout.rows && stdout.rows < 19);
   console.log(renderBanner(compact ? Math.min(columns, 40) : columns, color));
-  const envLocale = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG;
-  const locale = envLocale && !/^(C|POSIX)(\.|$)/i.test(envLocale) ? envLocale : Intl.DateTimeFormat().resolvedOptions().locale;
-  let lang: keyof typeof copy = /^zh(?:[-_.]|$)/i.test(locale) ? 'zh' : 'en';
+  let lang = language();
   const accent = (s: string) => color ? `\x1b[38;2;103;214;241m${s}\x1b[0m` : s;
   if (!interactive) {
     console.log(copy[lang].title);

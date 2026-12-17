@@ -5,6 +5,7 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -21,4 +22,6 @@ jobs:
       - run: node scripts/demo.mjs
       - name: Check that local setup keeps the checkout clean
         shell: bash
-        run: test -z "$(git status --porcelain)"
+        run: |
+          state=$(git status --porcelain)
+          test -z "$state"
