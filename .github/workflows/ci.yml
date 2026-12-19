@@ -34,6 +34,7 @@ jobs:
       - run: npm test
       - run: npm run test:pack
       - run: node scripts/demo.mjs
+      - run: node scripts/rescue-demo.mjs
       - name: Check that local setup keeps the checkout clean
         shell: bash
         run: |

@@ -1,8 +1,8 @@
 {
   "name": "git-handoff",
-  "version": "0.1.0-alpha.10",
+  "version": "0.2.0-alpha.2",
   "private": true,
-  "description": "Compare Git staging and working files before and after an AI coding task",
+  "description": "Compare staged and working files across AI edits, back up checkpoints and recover separate copies",
   "author": "chiyu (https://github.com/missuxiao)",
   "license": "MIT",
   "repository": "github:missuxiao/git-handoff",
@@ -29,6 +29,8 @@
     "setup:local": "node scripts/setup-local.mjs",
     "test:pack": "npm run build && node test/package-smoke.mjs",
     "benchmark": "npm run build && node scripts/benchmark.mjs",
+    "benchmark:rescue": "npm run build && node scripts/rescue-benchmark.mjs",
+    "demo:rescue": "npm run build && node scripts/rescue-demo.mjs",
     "demo": "npm run build && node scripts/demo.mjs",
     "welcome": "npm run build && node dist/bin/cli.js welcome"
   },

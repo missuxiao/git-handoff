@@ -3,8 +3,8 @@ import { display, language } from './text.js';
 
 type Review = Awaited<ReturnType<typeof check>>;
 
-export function formatCheck({ report, overlapPaths, hasUntracked }: Review): string {
-  const zh = language() === 'zh';
+export function formatCheck({ report, overlapPaths, hasUntracked }: Review, lang = language()): string {
+  const zh = lang === 'zh';
   const verdict = report.ok ? (zh ? '通过' : 'Pass') : (zh ? '请复核' : 'Review');
   const lines = [
     `${verdict} · ${report.shortId}  ${display(report.label)}`,

@@ -29,14 +29,13 @@ const copy = {
 };
 
 /** A single input stream keeps fast key sequences intact across asynchronous checks. */
-export async function welcome(cwd: string): Promise<void> {
+export async function welcome(cwd: string, lang = language()): Promise<void> {
   const columns = stdout.columns || 80;
   const interactive = columns >= 26 && (!stdout.rows || stdout.rows >= 5) && stdin.isTTY && stdout.isTTY &&
     process.env.TERM !== 'dumb' && !process.env.CI;
   const color = interactive && process.env.NO_COLOR === undefined;
   const compact = !interactive || (stdout.rows && stdout.rows < 19);
   console.log(renderBanner(compact ? Math.min(columns, 40) : columns, color));
-  let lang = language();
   const accent = (s: string) => color ? `\x1b[38;2;103;214;241m${s}\x1b[0m` : s;
   if (!interactive) {
     console.log(copy[lang].title);

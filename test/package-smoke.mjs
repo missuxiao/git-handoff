@@ -1,7 +1,7 @@
 // Run after the build. Exercise the actual tarball, not a link to the source checkout.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,11 +29,16 @@ function npm(cwd, ...args) {
 try {
   const [pack] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', temp));
   const packed = new Set(pack.files.map(file => file.path));
-  for (const required of ['docs/demo.gif', 'docs/ja.md', 'docs/zh-CN.md', 'dist/src/commands/diagnostics.js']) {
+  const core = ['git-source', 'places', 'receipt', 'recover', 'snapshot', 'vault', 'vault-io'];
+  for (const required of ['docs/demo.gif', 'docs/ja.md', 'docs/zh-CN.md', 'dist/src/commands/diagnostics.js',
+    'dist/src/commands/rescue.js', ...core.map(name => `dist/src/core/${name}.js`)]) {
     assert.ok(packed.has(required), 'Missing release file: ' + required);
   }
   for (const file of pack.files) {
     assert.doesNotMatch(file.path, /(^|\/)(?:\.local|\.git|PrivateMemory|node_modules)(\/|$)/i);
+    // Catch misplaced vault, checkpoint and receipt data even inside packaged documentation.
+    assert.doesNotMatch(file.path, /(^|\/)(?:\.handoff-vault|\.handoff-incomplete|\.pending-[a-f0-9]+|.*\.handoff\.json)$/i);
+    assert.doesNotMatch(file.path, /(^|\/)(?:blob-[a-f0-9]{64}\.z|(?:point-)?[a-f0-9]{24}\.json|\.env(?:\..*)?|\.npmrc)$/i);
     if (file.path.startsWith('dist/')) {
       assert.match(file.path, /^dist\/(bin|src)\/.+\.js$/);
       const source = file.path.slice(5, -3) + '.ts';
@@ -59,6 +64,8 @@ try {
   mkdirSync(repo);
   const git = (...args) => run(repo, 'git', ...args);
   git('init', '-q', '-b', 'main');
+  git('config', 'maintenance.auto', 'false');
+  git('config', 'gc.auto', '0');
   git('config', 'user.name', 'Smoke');
   git('config', 'user.email', 'smoke@example.invalid');
   const file = join(repo, 'sample.txt');
@@ -72,10 +79,13 @@ try {
     assert.match(help, /Git Handoff/i);
   }
   assert.match(git('handoff', 'welcome'), /handoff save/);
+  assert.equal(git('handoff', '--version').trim(), pack.version);
   assert.deepEqual(git('status', '--porcelain'), '');
   const saved = JSON.parse(git('handoff', 'save', 'smoke', '--scope', 'sample.txt', '--json'));
   assert.match(saved.shortId, /^[a-f0-9]{4}$/);
   assert.ok(saved.id);
+  // Git intercepts a leading --help. Exercise locale selection on a real subcommand.
+  assert.match(git('handoff', 'history', '--file', 'sample.txt', '--lang', 'zh'), /工作区.*暂存区/);
   writeFileSync(file, 'edited');
   const delta = JSON.parse(git('handoff', 'diff', saved.shortId, '--json'));
   const plan = JSON.parse(git('handoff', 'rollback', saved.shortId, '--dry-run', '--json'));
@@ -93,7 +103,46 @@ try {
   assert.equal(review.status, 1, review.stderr);
   assert.deepEqual(JSON.parse(review.stdout).outOfScopePaths, ['yarn.lock']);
   assert.deepEqual(JSON.parse(review.stdout).protectedPaths, ['yarn.lock']);
-  console.log('Offline package smoke passed: handoff, git-handoff, git handoff.');
+
+  // Compare every byte in this tiny checkout (including Git refs and the raw index).
+  function checkout() {
+    const files = new Map();
+    for (const entry of readdirSync(repo, { recursive: true, withFileTypes: true })) {
+      const path = join(entry.parentPath, entry.name);
+      if (entry.isFile()) files.set(path, readFileSync(path));
+    }
+    return files;
+  }
+  const before = checkout();
+  const vault = join(temp, 'smoke vault');
+  const out = join(temp, 'restored copy');
+  const invoke = (cwd, ...args) => JSON.parse(run(cwd, 'git', 'handoff', ...args, '--json'));
+  function publish(cwd, target, ...args) {
+    const preview = invoke(cwd, ...args);
+    assert.equal(preview.dryRun, true);
+    assert.equal(existsSync(target), false);
+    assert.ok(preview.token);
+    const result = invoke(cwd, ...args, '--confirm', preview.token);
+    assert.equal(result.dryRun, false);
+    assert.equal(result.id, saved.id);
+    assert.equal(result.verified, true);
+    return result;
+  }
+  const backup = publish(repo, vault, 'backup', saved.shortId, '--vault', vault);
+  assert.match(backup.sha256, /^[a-f0-9]{64}$/);
+  // Verify, export and audit outside any repository using only the installed package.
+  const source = [saved.id, '--vault', vault, '--expect', backup.sha256];
+  assert.equal(invoke(temp, 'verify', ...source).verified, true);
+  const copy = publish(temp, out, 'recover', ...source, '--layer', 'working', '--tree', '--out', out);
+  assert.deepEqual(readdirSync(out), ['sample.txt']);
+  assert.equal(readFileSync(join(out, 'sample.txt'), 'utf8'), 'initial');
+  assert.match(copy.receiptSha256, /^[a-f0-9]{64}$/);
+  const audit = invoke(temp, 'audit', '--out', out, '--expect', copy.receiptSha256);
+  assert.equal(audit.verified, true);
+  assert.equal(audit.id, saved.id);
+  assert.equal(audit.sha256, copy.sha256);
+  assert.deepEqual(checkout(), before);
+  console.log('Offline package smoke passed: handoff, git-handoff, git handoff; backup, verify, recover, audit.');
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
 }

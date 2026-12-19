@@ -1,20 +1,26 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+
+const oidPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** Call Git without a shell. Preserve whitespace, including NUL-terminated paths. */
-export function git(cwd: string, args: string[]): string {
+export function git(cwd: string, args: string[], strict = false): string {
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(gitBytes(cwd, args, undefined, strict));
+}
+
+export function gitBytes(cwd: string, args: string[], input?: Buffer, strict = false): Buffer {
   let output: Buffer;
   try {
     const argv = ['--no-pager', '--no-replace-objects', '-c', 'color.ui=false', ...args];
     const options = {
-      cwd,
+      cwd, input,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' },
       stdio: 'pipe' as const,
       windowsHide: true,
       maxBuffer: 64 * 1024 * 1024,
     };
-    if (args[0] === 'for-each-ref') {
+    if (strict || args[0] === 'for-each-ref') {
       // Git can skip broken refs with a warning and still exit successfully.
       const env = Object.fromEntries(Object.entries(options.env).filter(([key]) => !/^GIT_TRACE/i.test(key)));
       const result = spawnSync('git', argv, { ...options, env });
@@ -32,7 +38,45 @@ export function git(cwd: string, args: string[]): string {
     if (args[0] === 'stash') throw new Error('Git snapshot failed. Check Git identity and index state.');
     throw new Error(`Git ${args[0]} failed.`);
   }
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(output);
+  return output;
+}
+
+// A rooted Windows path without a drive can silently resolve on the wrong disk.
+// Leave network paths to the original single-query reader.
+function localAbsolute(path: string) {
+  return process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(path) : isAbsolute(path);
+}
+
+function privateDir(cwd: string) {
+  return resolve(git(cwd, ['rev-parse', '--absolute-git-dir']).replace(/\n$/, ''));
+}
+
+function identity(cwd: string) {
+  // Git prints paths with LF delimiters, but LF itself is legal in POSIX
+  // paths. Only use a complete, unambiguous reply; never trim path bytes.
+  try {
+    const output = git(cwd, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--verify', 'HEAD^{commit}'], true);
+    const [root, dir, head, end, extra] = output.split('\n', 5);
+    if (end === '' && extra === undefined && !/[\r\0]/.test(output) &&
+        localAbsolute(root) && localAbsolute(dir) && oidPattern.test(head) && !/^0+$/.test(head)) {
+      return { root: resolve(root), gitDir: resolve(dir), head };
+    }
+  } catch {
+    // Retry separately for precise diagnostics, including an unborn HEAD.
+  }
+  let root: string;
+  try {
+    root = resolve(git(cwd, ['rev-parse', '--show-toplevel']).replace(/\n$/, ''));
+  } catch {
+    throw new Error('Cannot open Git working tree. Check Git installation and repository.');
+  }
+  const gitDir = privateDir(cwd);
+  try {
+    const head = git(cwd, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+    return { root, gitDir, head };
+  } catch {
+    throw new Error('Cannot resolve HEAD. Make an initial commit first.');
+  }
 }
 
 export function repository(cwd: string) {
@@ -41,24 +85,25 @@ export function repository(cwd: string) {
     .some(key => process.env[key] !== undefined)) {
     throw new Error('Custom Git repository or index environment is not supported.');
   }
-  let root: string;
-  try {
-    root = resolve(git(cwd, ['rev-parse', '--show-toplevel']).replace(/\n$/, ''));
-  } catch {
-    throw new Error('Cannot open Git working tree. Check Git installation and repository.');
+  const { root, gitDir, head } = identity(cwd);
+  // core.worktree can point into a different repository, even a clone at
+  // the very same commit. Do not mix its index with the caller's storage.
+  if (root !== resolve(cwd) && privateDir(root) !== gitDir) {
+    throw new Error('Working tree and starting directory use different Git directories.');
   }
-  const gitDir = resolve(git(root, ['rev-parse', '--absolute-git-dir']).replace(/\n$/, ''));
-  let head: string;
   let branch: string;
   try {
-    head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
-  } catch {
-    throw new Error('Cannot resolve HEAD. Make an initial commit first.');
-  }
-  try {
-    branch = git(root, ['symbolic-ref', '--quiet', 'HEAD']).trim();
+    branch = git(root, ['symbolic-ref', '--quiet', 'HEAD']).replace(/\n$/, '');
   } catch {
     throw new Error('Detached HEAD is not supported. Switch to a branch.');
+  }
+  // An unborn HEAD can resolve to a tag named HEAD. Require the exact branch.
+  try {
+    if (!branch.startsWith('refs/heads/') || git(root, ['show-ref', '--verify', '--hash', branch], true).trim() !== head) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error('Cannot match branch and HEAD. Check the current branch and its first commit.');
   }
   if (['MERGE_HEAD', 'REVERT_HEAD', 'CHERRY_PICK_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', 'index.lock']
     .some(name => existsSync(join(gitDir, name)))) {

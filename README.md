@@ -26,9 +26,25 @@ The button changed. So why is there a new GitHub Actions workflow?
 
 `diff` puts `button.txt` first because it had edits at handoff and changed again. `check` flags the workflow because it’s protected and outside the scope you set.
 
+## Install or upgrade with npm
+
+With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.2.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2). Run this in the download directory:
+
+```sh
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.2.tgz
+handoff --version
+handoff welcome --lang en
+```
+
+The npm registry build `npm install -g git-handoff@0.2.0-alpha.1` does not include the list filters below. Check the version after installing: `@alpha` follows the npm tag, not GitHub releases.
+
+Saving stops if the checkout points to a different Git directory or HEAD does not match the current branch. Pause edits during verification: `verify` and `audit` recheck file metadata before reporting success, but cannot lock out concurrent writers.
+
+> **Only untracked filenames are recorded. Their contents cannot be recovered.**
+
 ## Try the demo
 
-Under **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases), download `git-handoff-source-*.zip`. Unzip it and open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
+Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.2.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
 
 ```sh
 npm ci
@@ -40,6 +56,8 @@ The demo runs the example in a temporary Git repository. It expects `check` to e
 ![Example check report with one warning for the workflow and an informational note for the button.](docs/check-en.png)
 
 A `!` means the path needs review. An `i` marks an earlier edit and won’t fail the check on its own.
+
+From this version’s source tree after `npm ci`, run **`npm run demo:rescue`**. It backs up two checkpoints, moves the temporary project away, hides Git from the demo and retrieves the earlier working and staged versions. Only the demo’s temporary files are auto-confirmed.
 
 ## What does diff compare?
 
@@ -65,6 +83,8 @@ This version reads older checkpoints. Checkpoints saved with `--scope` use a new
 
 The installed package provides `handoff`, `git handoff` and `git-handoff`. No Git alias required. `handoff list` shows the latest checkpoints first. `handoff doctor` checks repository support, the save lock and checkpoint records without removing locks or repairing anything.
 
+**New in alpha.2:** `handoff list --current --search "UI" --limit 5` returns the five newest matches. `--current` selects checkpoints matching the current worktree, branch and HEAD. `--search <literal>` looks for a case-sensitive substring in the label, not a regular expression. Filters run before `--limit N`. You can use these options separately or together, but `list --vault` rejects all three.
+
 If a save stopped before you saw confirmation, wait for other saves to finish, then run `handoff doctor` and `handoff list` before retrying. A lock alone doesn't mean a save is stuck. A complete checkpoint may exist even if nothing was printed.
 
 In `doctor --json`, the `checkpoints` check counts valid pairs, metadata without a Git ref, refs without metadata, invalid metadata and mismatched pairs. Counts are provisional during saves. A changing or unreadable inventory returns an error instead of a misleading zero. No automatic repair is performed.
@@ -81,7 +101,7 @@ In `doctor --json`, the `checkpoints` check counts valid pairs, metadata without
 
 ## Use it in your own checkout
 
-This alpha isn’t on npm. After `npm ci`, run these commands in Bash or Zsh from the source directory. The function lasts for this shell session.
+To run from source, after `npm ci`, run these commands in Bash or Zsh from the source directory. The function lasts for this shell session.
 
 ```sh
 npm run build
@@ -101,21 +121,68 @@ handoff diff
 
 From source, `npm run welcome` builds and opens the guide. After installation, run `handoff` in an interactive terminal or `handoff welcome`. Use ↑/↓ and Enter, or press `1` for examples, `2` for read-only diagnostics, `3` to understand the rollback preview, or `Q` to exit. From a detail page, jump directly to another number or press Enter or Esc for the menu. The banner appears only once.
 
+Run `handoff --version` to check the installed build. Use `--lang zh` or `--lang en` for one command.
+
 CLI messages, reports and the demo use Chinese for Chinese locales and English otherwise. Paths, labels, commands and `--json` output are unchanged. In the guide, press `L` to switch languages for this session. Examples are never executed; only `2` inspects the current directory.
 
 The HANDOFF banner appears when the guide starts, not during installation. It adapts to narrow panes and respects `NO_COLOR`. In CI, pipelines or terminals under 26 columns, `welcome` prints instructions without waiting for input.
 
-To try a downloaded tarball without a global install, run this from its directory (substitute the actual filename):
+To try a locally built tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.1.0-alpha.10.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.2.tgz" -- handoff welcome
 ```
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.
 
-Untracked files are recorded by name only. Edits to an existing untracked file are invisible. Ignored untracked files are excluded. Tracked content can remain in Git objects under `refs/git-handoff/`; avoid mirror pushes. Local checkpoints are not offsite backups. No write-enabled restore, custom rules or automatic cleanup yet.
+Untracked files are recorded by name only. Edits to an existing untracked file are invisible. Ignored untracked files are excluded. Tracked content can remain in Git objects under `refs/git-handoff/`; avoid mirror pushes. Local checkpoints are not offsite backups. No in-place rollback, custom rules or automatic cleanup yet.
 
 Use one task per worktree and separate branches for concurrent tasks. Pause edits during save and diff. Sparse checkouts, submodules, detached HEAD and conflicts are unsupported. Moving the checkout or damaging metadata may prevent access.
+
+## Back up and recover files
+
+**`save` is not an independent backup.** Before you lose access to the project, run `backup` for each checkpoint you need. It saves both layers, including paths outside `--scope`, and reuses identical content. To survive disk loss, keep the entire vault, including hidden files, on a separate drive.
+
+**Backups aren’t encrypted.** Use absolute paths outside Git, with trusted, stable parent directories that already exist. Writing requires hard links. Start with a new or empty vault; reuse it for later backups.
+
+In the original worktree, look up the exact repo-relative path, using the old name if renamed. Replace `ID` with your chosen checkpoint. Even after a commit or branch change you can inspect, back up and export old IDs. `diff` and `check` still require a matching branch and HEAD.
+
+```sh
+handoff history --file button.txt
+handoff files ID --layer working
+handoff backup ID --vault "$HOME/handoff-vault"
+```
+
+**`backup` and `recover` preview first.** Check the ID, selection and paths. Repeat the same command with `--confirm TOKEN` using that preview’s code. If anything changes, preview again. Keep the **manifest SHA-256** from `backup` separately for `MANIFEST_SHA`.
+
+### If the project or Git is gone
+
+Use Node.js and this build’s `handoff` with the vault’s current path. Get the ID from `list --vault`. Listing doesn’t check file contents; `verify` checks both layers. This example retrieves the staged “Save”, not the working “Save draft”.
+
+```sh
+handoff list --vault "$HOME/handoff-vault"
+handoff verify ID --vault "$HOME/handoff-vault" --expect MANIFEST_SHA
+handoff recover ID --vault "$HOME/handoff-vault" --expect MANIFEST_SHA --layer staged --file button.txt --out "$HOME/button-copy.txt"
+```
+
+Confirm the preview. `recover` checks the source, reads back the copy and writes `button-copy.txt.handoff.json` beside it. Save the **receipt SHA-256** (`receiptSha256`) separately for `RECEIPT_SHA`. `audit` takes the copy’s path and needs neither Git nor the vault.
+
+```sh
+handoff audit --out "$HOME/button-copy.txt" --expect RECEIPT_SHA
+```
+
+For a whole layer, use `--tree` instead of `--file` and a new directory for `--out`. If the original worktree is intact, omit `--vault` and `--expect` to export directly:
+
+```sh
+handoff recover ID --layer working --tree --out "$HOME/working-copy"
+```
+
+- **Which digest?** `history` and `files` also accept `--vault`. With a vault, `verify`, `files` and `recover` take the manifest digest in `--expect`. `audit` takes the receipt digest, not the copy’s `sha256`. Manifests and receipts are unsigned. Without a trusted digest, a match doesn’t prove origin. Keep JSON output private.
+- **New copies only.** The output and receipt must both be new and outside the vault. No in-place rollback. Don’t let other processes swap directories during export.
+- **Regular tracked files only.** Copies contain raw Git data, not history, untracked drafts, symlinks, permissions, checkout conversions or LFS payloads. Single-file previews show the Git object ID in `--json`. Nonportable or conflicting paths can stop the operation. Limits: 32 MiB per file; 512 MiB, 20,000 files and 20,000 directories per layer.
+- **After interruption:** don’t edit leftover `.pending-*` files; they may share data with a finished file. Check backups with `list --vault` and `verify`. If a tree has `.handoff-incomplete` or a copy lacks a valid receipt, retry at a new path. Verification can’t guarantee durability after power loss.
+
+## Development
 
 Run `npm run typecheck`, `npm test` and `npm run test:pack` for development. `npm run setup:local` skips source ZIPs and only appends build exclusions to this source repository’s Git info/exclude. Tests use disposable repositories. No third-party runtime dependencies.
 

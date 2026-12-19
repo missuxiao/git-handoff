@@ -41,7 +41,7 @@ function storage(repo: Repo): string {
 
 function verifySnapshot(repo: Repo, point: Checkpoint): void {
   const current = repository(repo.root);
-  if (current.head !== repo.head || current.branch !== repo.branch || current.gitDir !== repo.gitDir ||
+  if (current.root !== repo.root || current.head !== repo.head || current.branch !== repo.branch || current.gitDir !== repo.gitDir ||
       JSON.stringify(untracked(repo.root)) !== JSON.stringify(point.untracked)) {
     throw new Error('Repository changed during save. Retry with no concurrent edits.');
   }
@@ -227,7 +227,7 @@ export function checkpointMenu(cwd: string) {
   return points.map(p => ({ ...p, isDefault: p === current, available: matches(repo, p) }));
 }
 
-export async function resolveCheckpoint(cwd: string, id?: string) {
+function checkpointCandidates(cwd: string, id?: string) {
   const key = id?.toLowerCase();
   if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
     throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
@@ -239,6 +239,20 @@ export async function resolveCheckpoint(cwd: string, id?: string) {
     candidates = candidates.filter(p => p.id === key || p.id.slice(scopeLength).startsWith(key));
     if (candidates.length > 1) throw new Error('Ambiguous checkpoint ID. Run handoff list for a longer ID.');
   }
+  return { repo, all, candidates };
+}
+
+// Only explicitly named, read-only exports may cross a branch or HEAD change.
+// Keep the same worktree, reference/metadata validation and short-ID uniqueness.
+export function historicalCheckpoint(cwd: string, id: string) {
+  const { all, candidates } = checkpointCandidates(cwd, id ?? '');
+  const [point] = candidates;
+  if (!point) throw new Error('No matching checkpoint in this worktree. Run handoff list.');
+  return { ...point, shortId: shortId(point.id, all) };
+}
+
+export async function resolveCheckpoint(cwd: string, id?: string) {
+  const { repo, all, candidates } = checkpointCandidates(cwd, id);
   const [point, next] = candidates.filter(p => matches(repo, p));
   if (!point) throw new Error('No matching checkpoint for this worktree, branch and HEAD. Run handoff list or handoff save.');
   if (point.createdAt === next?.createdAt) throw new Error('Ambiguous latest checkpoint. Specify an ID.');

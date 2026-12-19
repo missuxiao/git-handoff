@@ -25,9 +25,25 @@ handoff check
 
 `diff` 把 `button.txt` 排在前面，因为它在交接时就有未提交的改动，交接后又变了。`check` 提醒你复核新增的工作流，它既超出了约定范围，又属于受保护的路径。
 
+## 用 npm 安装或升级
+
+准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.2.tgz`，在下载目录运行：
+
+```sh
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.2.tgz
+handoff --version
+handoff welcome --lang zh
+```
+
+如果改用 `npm install -g git-handoff@0.2.0-alpha.1`，该版不含下文的列表筛选。`@alpha` 跟随 npm 标签，不一定是 GitHub 上的版本，安装后请核对版本号。
+
+如果当前目录和工作区指向不同的 Git 仓库，或 HEAD 和分支不匹配，工具会拒绝保存。校验时请暂停其他写入：`verify` 和 `audit` 会在报告成功前复查文件信息，但不会锁住文件。
+
+> **未跟踪文件只记录路径，无法恢复内容。**
+
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm。在[发布页](https://github.com/missuxiao/git-handoff/releases)的 **Assets** 下下载 `git-handoff-source-*.zip`，解压后进入含有 `package.json` 的目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.2.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
@@ -39,6 +55,8 @@ npm run demo
 ![检查示例，工作流需要复核，按钮文件在交接前就有改动。](check-zh.png)
 
 `!` 表示需要复核，`i` 表示文件在交接前就有改动。只有 `i` 时检查会通过。
+
+在本开发版源码目录执行过 `npm ci` 后，运行 **`npm run demo:rescue`**。它会备份两个检查点，移走临时项目，模拟找不到 Git，再取回较早的工作区和暂存版本。只有演示里的临时数据会自动确认写入。
 
 ## diff 拿什么做对比？
 
@@ -74,6 +92,8 @@ handoff check
 | `handoff rollback [编号] --dry-run` | 只预览两层分别会如何变化，不执行恢复 |
 | `handoff doctor` | 只读检查仓库、保存锁和检查点记录；不删锁、不自动修复 |
 
+**alpha.2 新增：** `handoff list --current --search "UI" --limit 5` 显示最新的 5 条匹配记录。`--current` 只保留与当前工作树、分支和 HEAD 一致的检查点；`--search <literal>` 在标签中按字面查找子串，区分大小写，不解析正则表达式。先筛选，再用 `--limit N` 限制条数。三项可单用或组合，`list --vault` 不接受其中任何一项。
+
 保存中断、没看到成功提示？先等其他保存结束，再运行 `handoff doctor` 和 `handoff list` 核对，避免重复保存。有锁不代表进程卡死；没有提示也不代表保存失败。
 
 `doctor --json` 的 `checkpoints` 项会分别统计完整记录、仅有元数据、仅有 Git 引用、元数据无效和配对异常。保存期间的统计只是临时观察。如果检查时记录发生变化或无法完整读取，命令会报错，不会把未知数量写成零。不会自动删锁或修复。
@@ -108,11 +128,11 @@ handoff rollback --dry-run
 
 按暂存区和工作区分别列出修改、重建和冲突。在 `--json` 输出中，`remove` 只表示**拟移出暂存区**，不删除工作文件；`blocked` 表示需要人工复核，例如同名路径被占用，或新增文件的暂存版本在磁盘上没有相同副本。未跟踪文件没有内容备份。
 
-**本版没有真正的回滚命令。** 不加 `--dry-run` 会拒绝执行。预览成功只表示已生成报告，不表示所有路径都可恢复。预览时请暂停其他编辑。
+**`rollback` 只预览，不会原地回滚。** 不加 `--dry-run` 会拒绝执行。预览成功只表示已生成报告，不表示所有路径都可恢复。预览时请暂停其他编辑。
 
 ## 在自己的仓库里试用
 
-这个预发行版还没发布到 npm。完成上面的 `npm ci` 后，在源码根目录用 PowerShell 执行以下命令，入口只在当前窗口生效，不修改全局配置：
+从源码使用：完成上面的 `npm ci` 后，在源码根目录用 PowerShell 执行以下命令，入口只在当前窗口生效，不修改全局配置：
 
 ```powershell
 npm run build
@@ -123,14 +143,16 @@ handoff --help
 
 源码用户可在源码目录运行 `npm run welcome`。安装包提供的 `handoff` 在交互终端里直接打开欢迎页，也可运行 `handoff welcome`。用 ↑ ↓ 选择、回车确认，或直接按 `1` 看示例、`2` 做只读自检、`3` 读懂回滚预览。详情页可以直接按数字切换，按回车或 Esc 返回菜单，按 `Q` 退出。大字标识只在启动时显示一次。
 
+用 `handoff --version` 确认当前版本。单次命令可加 `--lang zh` 或 `--lang en`，例如 `handoff history --file button.txt --lang zh`。
+
 命令提示、报告和演示跟随终端或系统语言，中文环境显示中文，其他环境显示英文。文件名、标签、命令和 `--json` 输出保持原样。在欢迎页按 `L` 可随时切换当前页面的语言，不写入偏好设置。示例不会自动执行；只有 `2` 会实际检查当前目录。
 
 大字 HANDOFF 在加载包并启动欢迎页时显示，安装本身不弹窗。窄屏会缩小标识，设置 `NO_COLOR` 可关闭配色。管道、CI 或不足 26 列的终端只打印说明，不等按键。
 
-如果已下载本地 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
+如果已有本地构建的 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.1.0-alpha.10.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.2.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 
@@ -147,11 +169,54 @@ npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 
 `M` 修改、`A` 新增、`D` 删除。重命名按旧路径删除、新路径新增显示。这是**文件状态摘要**，不显示逐行补丁。两个区域都与各自的保存版本比较，同一文件可能出现两次。
 
+## 备份检查点，另存一份副本
+
+**`save` 只在当前仓库留个检查点，不是独立备份。** 趁仓库还在，给想保留的每个编号做一次 `backup`。暂存区和工作区都存，不受 `--scope` 限制，相同内容只存一次。要防硬盘损坏，请把整个备份目录连同隐藏文件放到另一块盘上。
+
+**备份未加密。** `--vault` 和 `--out` 都用仓库外的绝对路径，父目录要已存在、可信且稳定，文件系统要支持硬链接。备份目录首次选新目录或空目录，以后可复用。
+
+在原工作树里，用 `history` 按仓库根目录下的准确路径查编号，改过名就查旧路径。把 `ID` 换成要找的编号，用 `files` 看这一层有哪些文件。提交或切换分支后，仍能按旧编号查看、备份或另存；`diff` 和 `check` 仍要求分支和提交匹配。
+
+```powershell
+handoff history --file button.txt
+handoff files ID --layer working
+handoff backup ID --vault "$HOME/handoff-vault"
+```
+
+**`backup` 和 `recover` 第一次都只预览。** 核对编号、路径和内容范围，再在原命令末尾加 `--confirm TOKEN`，把 `TOKEN` 换成本次显示的确认码。条件变了就重新预览。备份成功后，把**清单 SHA-256** 单独收好，用它替换下文的 `MANIFEST_SHA`。
+
+### 原项目没了，或者用不了 Git
+
+用 Node.js 和这个开发版的 `handoff` 就能读取已有备份。`--vault` 填备份目录现在的路径。用 `list --vault` 重新查编号；列表不校验文件内容，`verify` 才会检查两层内容。下面取回的是暂存的“Save”，不是工作区的“Save draft”。
+
+```powershell
+handoff list --vault "$HOME/handoff-vault"
+handoff verify ID --vault "$HOME/handoff-vault" --expect MANIFEST_SHA
+handoff recover ID --vault "$HOME/handoff-vault" --expect MANIFEST_SHA --layer staged --file button.txt --out "$HOME/button-copy.txt"
+```
+
+确认预览后，`recover` 会校验来源，回读副本，在旁边生成回执 `button-copy.txt.handoff.json`。把**回执 SHA-256**（`receiptSha256`）单独收好，用它替换 `RECEIPT_SHA`。`audit` 填的是副本路径，不需要 Git 或备份目录。
+
+```powershell
+handoff audit --out "$HOME/button-copy.txt" --expect RECEIPT_SHA
+```
+
+要取回整层，把 `--file 文件名` 换成 `--tree`，`--out` 改用新目录名。原工作树还在时，去掉 `--vault` 和 `--expect` 两项即可直接另存，例如：
+
+```powershell
+handoff recover ID --layer working --tree --out "$HOME/working-copy"
+```
+
+- **别混用校验值。** `history` 和 `files` 也能加 `--vault` 离线查询。读取备份时，`verify`、`files`、`recover` 可用 `--expect` 核对清单；`audit` 核对的是回执，不是副本的 `sha256`。清单和回执都没有签名。没有另存的可信校验值，内容和记录对得上也不能证明来源。JSON 输出请妥善保管。
+- **只另存，不原地回滚。** 副本和回执必须在备份目录外，且都不能已存在。操作期间别让其他程序替换目录。
+- **只取 Git 保存的已跟踪普通文件原始内容。** 不含提交历史、未跟踪草稿、符号链接；不还原权限、检出时的换行转换或 LFS 实体。单文件预览加 `--json` 可看 Git 对象编号。路径不兼容或冲突时会停止。单文件最多 32 MiB；每层最多 512 MiB、2 万个文件和 2 万个目录。
+- **中断后**可能留下 `.pending-*`，别编辑，它可能和正式文件指向同一份数据。用 `list --vault` 和 `verify` 核实备份。带 `.handoff-incomplete` 的目录或没有有效回执的副本不算成功，另选新路径重试。校验通过也不能保证突然断电后数据不丢。
+
 ## 使用边界
 
 - 未跟踪文件只记录路径，不存内容；同名文件的内容变化不可见。忽略的未跟踪文件不扫描。已跟踪内容可能留在本机 Git 对象库，请避免用 `git push --mirror` 把本机检查点一起推送出去。检查点不能替代异地备份。
 - 一个工作目录一次一个任务。并行请分开分支和工作目录（`git worktree`），不要边保存边编辑。暂不支持子模块、稀疏检出、分离 HEAD 或合并冲突等状态。
-- 尚无实际写回、自定义规则或自动清理。目录迁移或记录损坏时会停止；存储与清理见[开发说明](plan.md)。
+- 尚无原地回滚、自定义规则或自动清理。移动原工作树或损坏记录后，可能无法读取本地检查点；存储与清理见[开发说明](plan.md)。
 
 开发验证：`npm run typecheck`、`npm test`、`npm run test:pack`。`npm run setup:local` 对源码 ZIP 会直接跳过，只在源码仓库的 Git 本地排除文件中追加依赖、编译产物、覆盖率报告和打包文件的规则，不会改全局设置。测试在独立临时仓库运行。无第三方运行时依赖。
 

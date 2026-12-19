@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { rescueHelp, rescueOptions, runRescue } from './rescue.js';
 import { formatCheck } from './check-report.js';
 import { diagnostic, errorText } from './diagnostics.js';
 import { display, language } from './text.js';
@@ -10,6 +12,10 @@ import { previewRollback } from '../core/rollback.js';
 import { formatPreview } from './preview-report.js';
 import { welcome } from './welcome.js';
 
+function positiveInteger(value: string) {
+  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
 function help(zh: boolean) {
   return `Git Handoff · ${zh ? 'AI 编程前后对比' : 'Compare a Git handoff'}
   handoff welcome        ${zh ? '使用引导' : 'Quick start'}
@@ -19,8 +25,14 @@ function help(zh: boolean) {
   handoff list           ${zh ? '列出检查点和短编号' : 'List checkpoints and short IDs'}
   handoff diff [id]      ${zh ? '对比最近或指定检查点' : 'Compare file status'}
   handoff check [id]     ${zh ? '检查范围、受保护路径及数量' : 'Check scope, protected paths and count'}
+${rescueHelp(zh)}
   handoff rollback [id] --dry-run
                          ${zh ? '仅预览，不改文件' : 'Preview only, no writes'}
+  handoff --version      ${zh ? '显示版本' : 'Show installed version'}
+  --lang zh|en           ${zh ? '本次命令的语言' : 'Language for this invocation'}
+  list --current         ${zh ? '只列可用检查点' : 'Only usable checkpoints'}
+  list --limit N         ${zh ? '只显示最近 N 条' : 'Show the newest N results'}
+  list --search text     ${zh ? '按标签片段查找' : 'Find a label fragment'}
   handoff doctor         ${zh ? '只读自检' : 'Diagnose repository and checkpoints'}
 
 --json  ${zh ? '机器可读输出' : 'Machine-readable output'}
@@ -30,19 +42,42 @@ ${zh ? '未跟踪文件只记录路径，不备份内容。' : 'Untracked: names
 }
 
 export async function run(args: string[]) {
-  const lang = language();
-  const zh = lang === 'zh';
+  let lang = language();
+  let zh = lang === 'zh';
   function printScopes(scopes?: string[]) {
     if (scopes) console.log(`  ${zh ? '任务范围' : 'Scope'}: ${scopes.map(display).join(', ')}`);
   }
   try {
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    const { values, positionals, tokens } = parseArgs({ args, tokens: true, allowPositionals: true, options: {
+      'version': { type: 'boolean' },
+      'lang': { type: 'string' },
+      'current': { type: 'boolean' },
+      'limit': { type: 'string' },
+      'search': { type: 'string' },
+      ...rescueOptions,
       scope: { type: 'string', multiple: true },
       'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
+    if (values.lang !== undefined) {
+      if (values.lang !== 'zh' && values.lang !== 'en') {
+        throw new Error(zh && !values.json ? '--lang 仅支持 zh 或 en。' : 'Use --lang zh or --lang en.');
+      }
+      lang = values.lang;
+      zh = lang === 'zh';
+    }
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      if (token.kind !== 'option' || !['current', 'limit', 'search'].includes(token.name)) continue;
+      if (seen.has(token.name)) throw new Error(zh && !values.json
+        ? '--' + token.name + ' 只能指定一次。' : 'Specify --' + token.name + ' only once.');
+      seen.add(token.name);
+    }
+    if (seen.size && (positionals[0] !== 'list' || values.vault)) {
+      throw new Error(zh && !values.json ? '筛选仅适用于不带 --vault 的 list。' : 'Filters require list without --vault.');
+    }
     if (values.help) return console.log(help(zh));
-    if (!args.length) {
-      if (process.stdin.isTTY && process.stdout.isTTY) return await welcome(process.cwd());
+    if (!args.length || (!positionals.length && Object.keys(values).length === 1 && values.lang)) {
+      if (process.stdin.isTTY && process.stdout.isTTY) return await welcome(process.cwd(), lang);
       return console.log(help(zh));
     }
     const [command, arg] = positionals;
@@ -51,15 +86,29 @@ export async function run(args: string[]) {
     if (positionals.length > 2 || (['list', 'doctor', 'welcome'].includes(command) && arg !== undefined)) {
       throw new Error('Too many arguments. See --help.');
     }
+    if (values.version && (positionals.length || Object.keys(values).some(k => !['version', 'json', 'lang'].includes(k)))) {
+      throw new Error(zh && !values.json ? '--version 需单独使用。' : 'Use --version without a command.');
+    }
+    if (values.limit !== undefined && (command !== 'list' || !positiveInteger(values.limit))) {
+      throw new Error(zh && !values.json ? '请使用 list --limit 正整数。' : 'Use list --limit with a positive integer.');
+    }
+    if (values.search !== undefined && (command !== 'list' || !values.search.trim())) {
+      throw new Error(zh && !values.json ? '请使用 list --search 标签片段。' : 'Use list --search with a nonempty label fragment.');
+    }
+    if (values.version) {
+      const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+      return console.log(values.json ? JSON.stringify({ version }) : version);
+    }
     const cwd = process.cwd();
+    if (runRescue(command, arg, values, zh, !!values.json)) return;
     if (command === 'welcome') {
       if (values.json) return console.log(JSON.stringify({ name: 'Git Handoff', quickStart: ['handoff save', 'handoff diff', 'handoff check'] }));
-      await welcome(cwd);
+      await welcome(cwd, lang);
     } else if (command === 'rollback') {
       if (!values['dry-run']) throw new Error('仅支持预览 / Preview only: handoff rollback [id] --dry-run');
       const plan = await previewRollback(cwd, arg);
       if (values.json) return console.log(JSON.stringify(plan));
-      console.log(formatPreview(plan));
+      console.log(formatPreview(plan, lang));
     } else if (command === 'save') {
       const point = await save(cwd, arg, values.scope);
       if (values.json) return console.log(JSON.stringify(point));
@@ -67,12 +116,24 @@ export async function run(args: string[]) {
       printScopes(point.scopes);
       console.log(`${zh ? '对比此处' : 'Compare'}: handoff diff ${point.shortId}`);
       if (point.untracked.length) {
-        console.log(`${zh ? '未跟踪，仅记录路径' : 'Names only, not backed up'}: ${point.untracked.length}`);
+        console.log(`${zh ? '未跟踪，仅记录路径，内容无法恢复，请另行备份' : 'Names only, not backed up. Untracked contents cannot be recovered; back them up separately'}: ${point.untracked.length}`);
         for (const path of point.untracked) console.log(`  ? ${display(path)}`);
       }
     } else if (command === 'list') {
-      const points = checkpointMenu(cwd);
+      let points = checkpointMenu(cwd);
+      const hasHistory = points.length > 0;
+      if (values.current) points = points.filter(p => p.available);
+      const fragment = values.search;
+      if (fragment) points = points.filter(p => p.label.includes(fragment));
+      const total = points.length;
+      if (values.limit) points = points.slice(0, Number(values.limit));
       if (values.json) return console.log(JSON.stringify(points));
+      if (hasHistory && !points.length && fragment) {
+        return console.log(zh ? '没有匹配的标签 → handoff list' : 'No matching labels → handoff list');
+      }
+      if (hasHistory && !points.length && values.current) {
+        return console.log(zh ? '没有可用检查点 → handoff save' : 'No usable checkpoints → handoff save');
+      }
       if (!points.length) return console.log(zh ? '暂无检查点 → handoff save' : 'No checkpoints. → handoff save');
       console.log(zh ? '  编号  标签 · 时间 (UTC) · 分支' : '  ID    Label · UTC · Branch');
       for (const p of points) {
@@ -81,13 +142,17 @@ export async function run(args: string[]) {
         printScopes(p.scopes);
       }
       console.log(zh ? '* 默认    - 不匹配当前分支或提交' : '* Default    - Branch or commit mismatch');
+      console.log(zh ? '历史检查点仍可用编号另存文件：handoff recover' : 'Use handoff recover with an explicit ID to export older files.');
+      if (points.length < total) console.log(zh ? `显示 ${points.length} / ${total} 条` : `Showing ${points.length} of ${total}`);
       const example = points.find(p => p.available);
-      if (!example) console.log(zh ? '当前没有匹配项 → handoff save' : 'No match. → handoff save');
+      if (!example && (fragment || total > points.length)) {
+        console.log(zh ? '查看可用项 → handoff list --current' : 'Find usable entries → handoff list --current');
+      } else if (!example) console.log(zh ? '当前没有匹配项 → handoff save' : 'No match. → handoff save');
       else console.log(`${zh ? '指定对比' : 'Compare'}: handoff diff ${example.shortId}`);
     } else if (command === 'check') {
       const review = await check(cwd, arg, !values.json);
       if (!review.report.ok) process.exitCode = 1;
-      console.log(values.json ? JSON.stringify(review.report) : formatCheck(review));
+      console.log(values.json ? JSON.stringify(review.report) : formatCheck(review, lang));
     } else if (command === 'diff') {
       const d = await diff(cwd, arg);
       if (values.json) return console.log(JSON.stringify(d));
@@ -114,6 +179,15 @@ export async function run(args: string[]) {
     if ((end === -1 ? args : args.slice(0, end)).includes('--json')) {
       console.error(JSON.stringify({ error: message }));
     } else {
+      // Parsing can fail before the validated language has been applied.
+      if (e instanceof Error && 'code' in e && String(e.code).startsWith('ERR_PARSE_ARGS_')) {
+        for (const [i, arg] of args.entries()) {
+          if (arg === '--') break;
+          const value = arg === '--lang' ? args[i + 1] : arg.startsWith('--lang=') ? arg.slice(7) : undefined;
+          if (value === 'zh' || value === 'en') lang = value;
+        }
+        zh = lang === 'zh';
+      }
       let detail = errorText(message, lang);
       if (zh && e instanceof Error && 'code' in e) {
         if (e.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') detail = '未知选项，请查看 handoff --help。';

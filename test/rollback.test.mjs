@@ -30,6 +30,9 @@ function fixture(t) {
   const write = (path, text) => writeFileSync(join(cwd, path), text);
   const remove = path => unlinkSync(join(cwd, path));
   git('init', '-q', '-b', 'main');
+  // A detached maintenance job can remove its lock during the byte-for-byte snapshot.
+  git('config', 'maintenance.auto', 'false');
+  git('config', 'gc.auto', '0');
   git('config', 'user.name', 'Test');
   git('config', 'user.email', 'test@example.invalid');
   git('config', 'core.autocrlf', 'false');
@@ -150,7 +153,10 @@ test('rollback blocks discarding a staged addition when the working copy is gone
 });
 
 test('dry-run on save is rejected, not silently ignored', t => {
-  const { cwd, opts } = fixture(t);
+  const { cwd, opts, git, write } = fixture(t);
+  assert.equal(git('config', '--local', '--get', 'maintenance.auto').trim(), 'false');
+  assert.equal(git('config', '--local', '--get', 'gc.auto').trim(), '0');
+  write('.git/objects/maintenance.lock', 'keep this test lock');
   const before = snapshot(cwd);
   const result = spawnSync(process.execPath, [cli, 'save', '--dry-run'], opts);
   assert.equal(result.status, 2);
