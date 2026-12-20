@@ -8,4 +8,6 @@ The [list filters](README.md#finding-a-checkpoint) are new in `0.2.0-alpha.2` an
 
 Saving stops if the checkout points to a different Git directory or HEAD does not match the current branch. Pause edits during verification: `verify` and `audit` recheck file metadata before reporting success, but cannot lock out concurrent writers.
 
+Pause edits and staging during checks. If Git warns while scanning untracked files or an index change is detected during comparison, `check` exits with 2. Resolve the warning or wait for writes to finish before retrying. Checkpoint records with invalid UTF-8 are rejected. `audit` rejects sibling names that collide after normalization.
+
 Untracked file contents cannot be recovered.

@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
@@ -79,7 +80,7 @@ function identity(cwd: string) {
   }
 }
 
-export function repository(cwd: string) {
+function inspectRepository(cwd: string) {
   // Do not inspect one checkout while accidentally writing to another index or ref store.
   if (['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE']
     .some(key => process.env[key] !== undefined)) {
@@ -112,15 +113,27 @@ export function repository(cwd: string) {
   if (git(root, ['config', '--type=bool', '--default=false', 'core.sparseCheckout']).trim() === 'true') {
     throw new Error('Sparse checkout is not supported.');
   }
-  for (const entry of git(root, ['ls-files', '--stage', '-v', '-z']).split('\0')) {
+  const listing = git(root, ['ls-files', '--stage', '-v', '-z']);
+  for (const entry of listing.split('\0')) {
     if (!entry) continue;
     if (entry.startsWith('M ')) throw new Error('Unresolved merge conflict.');
     if (!entry.startsWith('H ')) throw new Error('Unsupported index flags or conflicts.');
     if (entry.startsWith('H 160000 ')) throw new Error('Submodules are not supported.');
   }
-  return { root, gitDir, head, branch };
+  return { repo: { root, gitDir, head, branch }, listing };
+}
+
+export function repository(cwd: string) {
+  return inspectRepository(cwd).repo;
+}
+
+export function repositoryWithIndex(cwd: string) {
+  const { repo, listing } = inspectRepository(cwd);
+  // Compare staged entries, ignoring index cache and on-disk format rewrites.
+  return { ...repo, indexDigest: createHash('sha256').update(listing).digest('hex') };
 }
 
 export function untracked(cwd: string): string[] {
-  return git(cwd, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean);
+  // Git may skip unreadable directories with a warning and still exit zero.
+  return git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'], true).split('\0').filter(Boolean);
 }

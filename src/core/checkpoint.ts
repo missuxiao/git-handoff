@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeScopes, validStoredScopes } from './scope.js';
-import { git, repository, untracked } from './git.js';
+import { git, repository, repositoryWithIndex, untracked } from './git.js';
 
 type Repo = ReturnType<typeof repository>;
 export interface Checkpoint {
@@ -50,6 +50,22 @@ function verifySnapshot(repo: Repo, point: Checkpoint): void {
   git(repo.root, [...diff, '--cached', point.indexOid, '--']);
 }
 
+function writeNew(file: string, data: string, flush: boolean) {
+  // A failed exclusive open must never remove another save's lock or record.
+  const fd = openSync(file, 'wx', 0o600);
+  try {
+    try {
+      writeFileSync(fd, data);
+      if (flush) fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    unlinkSync(file);
+    throw error;
+  }
+}
+
 export async function save(cwd: string, label = '', requestedScopes: string[] = []): Promise<Checkpoint & { shortId: string }> {
   const scopes = normalizeScopes(requestedScopes);
   if (!labelPattern.test(label)) throw new Error('Label must be at most 160 characters without control characters.');
@@ -58,7 +74,7 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = join(dir, 'save.lock');
   try {
-    writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+    writeNew(lock, String(process.pid), false);
   } catch {
     throw new Error('Cannot acquire save.lock. Check directory permissions and other saves.');
   }
@@ -85,7 +101,7 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
     };
     verifySnapshot(repo, point);
     const file = join(dir, `${id}.json`);
-    writeFileSync(file, JSON.stringify(point), { flag: 'wx', mode: 0o600, flush: true });
+    writeNew(file, JSON.stringify(point), true);
     try {
       git(repo.root, ['update-ref', '--no-deref', refs + id, point.oid, '']);
     } catch (error) {
@@ -100,10 +116,12 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
 
 const invalidMessage = 'Incomplete or invalid checkpoint. Check local metadata, repository location and refs/git-handoff/.';
 
-function parseMetadata(text: string, id: string, repo: Repo): Checkpoint | undefined {
+const decoder = new TextDecoder('utf8', { fatal: true, ignoreBOM: true });
+
+function parseMetadata(data: Buffer, id: string, repo: Repo): Checkpoint | undefined {
   let p: Checkpoint;
   try {
-    p = JSON.parse(text);
+    p = JSON.parse(decoder.decode(data));
   } catch {
     return undefined;
   }
@@ -154,9 +172,10 @@ function scan(repo: Repo, diagnostic: boolean) {
     const id = entry.slice(0, -5);
     const file = join(dir, entry);
     const regular = idPattern.test(id) && id.startsWith(prefix(repo)) && lstatSync(file).isFile();
-    const text = regular ? readFileSync(file, 'utf8') : null;
-    digest?.update(JSON.stringify([entry, text]));
-    const point = text === null ? undefined : parseMetadata(text, id, repo);
+    const data = regular ? readFileSync(file) : null;
+    digest?.update(JSON.stringify([entry, data?.length]));
+    if (data) digest?.update(data);
+    const point = data === null ? undefined : parseMetadata(data, id, repo);
     const ref = records.get(id);
     records.delete(id);
     if (!point) counts.invalidMetadata++;
@@ -232,7 +251,7 @@ function checkpointCandidates(cwd: string, id?: string) {
   if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
     throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
   }
-  const repo = repository(cwd);
+  const repo = repositoryWithIndex(cwd);
   const all = readAll(repo);
   let candidates = all;
   if (key !== undefined) {
@@ -256,5 +275,5 @@ export async function resolveCheckpoint(cwd: string, id?: string) {
   const [point, next] = candidates.filter(p => matches(repo, p));
   if (!point) throw new Error('No matching checkpoint for this worktree, branch and HEAD. Run handoff list or handoff save.');
   if (point.createdAt === next?.createdAt) throw new Error('Ambiguous latest checkpoint. Specify an ID.');
-  return { ...point, shortId: shortId(point.id, all) };
+  return { ...point, shortId: shortId(point.id, all), gitDir: repo.gitDir, indexDigest: repo.indexDigest };
 }

@@ -171,3 +171,109 @@ test('Git trace output does not invalidate a healthy reference inventory', t => 
     assert.equal(r.stderr, '');
   }
 });
+
+test('invalid UTF-8 in metadata is counted and never silently repaired', t => {
+  const { init, save, dir, diagnose, opts } = fixture(t);
+  init();
+  const file = join(dir, save().id + '.json');
+  const data = readFileSync(file);
+  data[data.indexOf('private-label')] = 255;
+  writeFileSync(file, data);
+  assert.deepEqual(diagnose('checkpoints').counts, { ...emptyCounts, invalidMetadata: 1 });
+  assert.equal(spawnSync(process.execPath, [cli, 'list'], opts).status, 2);
+  assert.deepEqual(readFileSync(file), data);
+});
+
+function withFault(opts, source, ...args) {
+  const preload = join(opts.cwd, '.git', 'fault.cjs');
+  writeFileSync(preload, source + "\nrequire('node:module').syncBuiltinESMExports();");
+  return spawnSync(process.execPath, ['--require', preload, cli, ...args], opts);
+}
+
+test('partial checkpoint write leaves earlier saves usable', t => {
+  const { init, save, dir, opts, diagnose } = fixture(t);
+  init();
+  const before = save();
+  const r = withFault(opts, `
+    const fs = require('node:fs');
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (file, data, options) => {
+      if (typeof data === 'string' && data.startsWith('{"version":')) {
+        write(file, data.slice(0, 5), options);
+        throw new Error('write interrupted');
+      }
+      return write(file, data, options);
+    };
+  `, 'save');
+  assert.equal(r.status, 2);
+  assert.deepEqual(readdirSync(dir), [before.id + '.json']);
+  assert.equal(diagnose().counts.valid, 1);
+  save();
+});
+
+test('check refuses a successful but incomplete untracked scan', t => {
+  const { init, save, opts } = fixture(t);
+  init();
+  save();
+  const r = withFault(opts, `
+    const cp = require('node:child_process');
+    const spawn = cp.spawnSync;
+    cp.spawnSync = (cmd, args, options) => {
+      const result = spawn(cmd, args, options);
+      if (cmd === 'git' && args.includes('--others')) result.stderr = Buffer.from('private-warning');
+      return result;
+    };
+  `, 'check', '--json');
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+  assert.doesNotMatch(r.stderr, /private-warning/);
+});
+
+test('check detects index replacement between the two comparisons', t => {
+  const { init, git, save, opts, cwd } = fixture(t);
+  init();
+  writeFileSync(join(cwd, 'a'), 'original');
+  git('add', 'a');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
+  save();
+  const r = withFault(opts, `
+    const cp = require('node:child_process');
+    const write = require('node:fs').writeFileSync;
+    for (const method of ['execFileSync', 'spawnSync']) {
+      const run = cp[method];
+      cp[method] = (cmd, args, options) => {
+        const result = run(cmd, args, options);
+        if (cmd === 'git' && args.includes('--cached')) {
+          write('a', 'staged');
+          cp.execFileSync('git', ['add', 'a']);
+          write('a', 'original');
+        }
+        return result;
+      };
+    }
+  `, 'check', '--json');
+  assert.equal(git('show', ':a'), 'staged');
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+});
+
+test('check tolerates an index format rewrite with identical staged contents', t => {
+  const { init, git, save, opts, cwd } = fixture(t);
+  init();
+  writeFileSync(join(cwd, 'a'), 'original');
+  git('add', 'a');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
+  save();
+  git('update-index', '--index-version', '2');
+  const r = withFault(opts, `
+    const cp = require('node:child_process');
+    const run = cp.execFileSync;
+    cp.execFileSync = (cmd, args, options) => {
+      const result = run(cmd, args, options);
+      if (cmd === 'git' && args.includes('--cached')) run('git', ['update-index', '--index-version', '4']);
+      return result;
+    };
+  `, 'check', '--json');
+  assert.equal(readFileSync(join(cwd, '.git', 'index')).readUInt32BE(4), 4);
+  assert.equal(r.status, 0, r.stderr);
+});

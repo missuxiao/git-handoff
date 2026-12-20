@@ -81,9 +81,14 @@ function checkTree(out: string, receipt: Receipt, allowMarker: boolean,
     const identity = directoryId(folder);
     const names = readdirSync(folder, { encoding: 'buffer' }).sort(Buffer.compare);
     if (prefix && !names.length) throw new Error(mismatch);
+    const siblings = new Set<string>();
     for (const nameBytes of names) {
       const name = decode.decode(nameBytes);
       if (!prefix && name === INCOMPLETE && allowMarker) continue;
+      // Match snapshot registration before treeHash normalizes full paths.
+      const key = name.normalize('NFC').toUpperCase();
+      if (siblings.has(key)) throw new Error(mismatch);
+      siblings.add(key);
       const relative = prefix + name;
       if (!portablePath(relative)) throw new Error(mismatch);
       const path = join(folder, name);

@@ -1,5 +1,5 @@
 import { resolveCheckpoint } from './checkpoint.js';
-import { git, repository, untracked } from './git.js';
+import { git, repositoryWithIndex, untracked } from './git.js';
 
 export interface Change {
   path: string;
@@ -56,8 +56,9 @@ export function diffFromCheckpoint(checkpoint: Awaited<ReturnType<typeof resolve
   const working = changes(root, checkpoint.oid, false);
   const before = new Set(checkpoint.untracked);
   const after = new Set(untracked(root));
-  const current = repository(root);
-  if (current.head !== checkpoint.head || current.branch !== checkpoint.branch || current.root !== root) {
+  const current = repositoryWithIndex(root);
+  if (current.head !== checkpoint.head || current.branch !== checkpoint.branch || current.root !== root ||
+      current.gitDir !== checkpoint.gitDir || current.indexDigest !== checkpoint.indexDigest) {
     throw new Error('Repository changed during diff. Retry without concurrent edits.');
   }
   return {

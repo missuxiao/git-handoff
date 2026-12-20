@@ -175,3 +175,20 @@ for (const target of ['copy', 'receipt']) test('audit rejects a late edit to the
     syncBuiltinESMExports();
   }
 });
+
+test('audit rejects a tree split across canonically equivalent directories', t => {
+  const out = mkdtempSync(join(tmpdir(), 'handoff audit NFC '));
+  t.after(() => rmSync(out, { recursive: true, force: true, maxRetries: 3 }));
+  const first = join(out, 'é');
+  const second = join(out, 'e\u0301');
+  mkdirSync(first);
+  if (existsSync(second)) return t.skip('filesystem aliases NFC and NFD');
+  for (const name of ['a', 'b']) writeFileSync(join(first, name), name);
+  const receipt = { kind: 'tree', files: 2, bytes: 2, sha256: treeHash(
+    ['a', 'b'].map(name => ({ path: 'é/' + name, bytes: 1, sha256: sha256(name) })),
+  ) };
+  checkOutput(out, receipt);
+  mkdirSync(second);
+  fs.renameSync(join(first, 'b'), join(second, 'b'));
+  assert.throws(() => checkOutput(out, receipt), /does not match/);
+});
