@@ -1,21 +1,22 @@
 import { gitHistory } from '../core/git-source.js';
 import { audit } from '../core/receipt.js';
 import { files, recover } from '../core/recover.js';
-import { backup, vaultHistory, vaultList, vaultDoctor, verifyVault } from '../core/vault.js';
+import { backup, vaultHistory, vaultList, vaultDoctor, verifiedHistory, verifyVault } from '../core/vault.js';
 import { display } from './text.js';
 
 export const rescueOptions = {
   file: { type: 'string', multiple: true }, layer: { type: 'string', multiple: true },
   out: { type: 'string', multiple: true }, confirm: { type: 'string', multiple: true },
   vault: { type: 'string', multiple: true }, expect: { type: 'string', multiple: true },
+  verify: { type: 'boolean', multiple: true },
   tree: { type: 'boolean', multiple: true },
 } as const;
 
-type Options = { [key in keyof typeof rescueOptions]?: key extends 'tree' ? boolean[] : string[] };
+type Options = { [key in keyof typeof rescueOptions]?: key extends 'tree' | 'verify' ? boolean[] : string[] };
 const usage = 'Invalid backup or recovery options. See handoff --help.';
 const allowed: Record<string, string[]> = {
   backup: ['vault', 'confirm'], verify: ['vault', 'expect'], audit: ['out', 'expect'],
-  doctor: ['vault', 'file'], list: ['vault'], history: ['vault', 'file'], files: ['vault', 'layer', 'expect'], recover: Object.keys(rescueOptions),
+  doctor: ['vault', 'file'], list: ['vault'], history: ['vault', 'file', 'verify'], files: ['vault', 'layer', 'expect'], recover: ['file', 'layer', 'out', 'confirm', 'vault', 'expect', 'tree'],
 };
 
 export function rescueHelp(zh: boolean) {
@@ -26,8 +27,8 @@ export function rescueHelp(zh: boolean) {
   handoff list --vault <dir>
   handoff verify <id> --vault <dir> [--expect <sha256>]
                          ${zh ? '列出或校验离线备份' : 'List or verify offline backups'}
-  handoff history --file <path> [--vault <dir>]
-                         ${zh ? '按精确路径查找保存时间和编号' : 'Find saved versions by exact path'}
+  handoff history --file <path> [--vault <dir> [--verify]]
+                         ${zh ? '按路径查找；--verify 只校验该路径的离线内容' : 'Find versions; --verify checks just this path offline'}
   handoff files <id> --layer working|staged [--vault <dir> [--expect <sha256>]]
   handoff recover <id> --layer working|staged (--file <path> | --tree)
                   --out <new-path> [--vault <dir> [--expect <sha256>]]
@@ -106,6 +107,23 @@ export function runRescue(command: string, id: string | undefined, opts: Options
     }
   } else if (command === 'history') {
     if (id !== undefined || !file) throw new Error(usage);
+    if (opts.verify) {
+      if (!vault) throw new Error(usage);
+      const versions = verifiedHistory(vault, file);
+      if (versions.some(p => !p.readable || p.working === 'failed' || p.staged === 'failed')) process.exitCode = 2;
+      if (json) print(versions);
+      else {
+        const label = (status: string) => !zh ? status :
+          status === 'verified' ? '校验通过' : status === 'absent' ? '无此路径' : '校验失败';
+        if (!versions.length) console.log(zh ? '没有备份清单。' : 'No backup manifests found.');
+        for (const p of versions) {
+          if (!p.readable) console.log(p.shortId, zh ? '清单不可读，状态未知' : 'Unreadable manifest; status unknown');
+          else console.log(p.shortId, p.createdAt, zh ? '工作区:' : 'Working:', label(p.working),
+            zh ? '暂存区:' : 'Staged:', label(p.staged));
+        }
+      }
+      return true;
+    }
     const points = vault ? vaultHistory(vault, file) : gitHistory(cwd, file);
     if (points.some(p => !p.readable)) process.exitCode = 2;
     if (json) print(points);

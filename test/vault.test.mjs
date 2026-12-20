@@ -285,3 +285,24 @@ test('doctor rejects a late pending file during its final inventory', async t =>
     syncBuiltinESMExports();
   }
 });
+
+test('verified history refuses a manifest published after the last directory listing', async t => {
+  const { vault, publish } = await fixture(t);
+  publish();
+  const { verifiedHistory } = await import('../dist/src/core/vault.js');
+  const original = fs.readdirSync;
+  let scans = 0;
+  fs.readdirSync = (path, ...args) => {
+    const result = original(path, ...args);
+    if (path === vault && ++scans === 2) writeFileSync(join(vault, 'point-' + 'a'.repeat(24) + '.json'), '{}');
+    return result;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => verifiedHistory(vault, 'a'), /Preview changed/);
+    assert.ok(scans >= 2);
+  } finally {
+    fs.readdirSync = original;
+    syncBuiltinESMExports();
+  }
+});

@@ -146,6 +146,7 @@ try {
   assert.match(backup.sha256, /^[a-f0-9]{64}$/);
   // Verify, export and audit outside any repository using only the installed package.
   const source = [saved.id, '--vault', vault, '--expect', backup.sha256];
+  assert.equal(invoke(temp, 'history', '--file', 'sample.txt', '--vault', vault, '--verify')[0].working, 'verified');
   assert.equal(invoke(temp, 'doctor', '--vault', vault).ok, true);
   assert.equal(invoke(temp, 'verify', ...source).verified, true);
   const copy = publish(temp, out, 'recover', ...source, '--layer', 'working', '--tree', '--out', out);

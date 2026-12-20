@@ -333,3 +333,48 @@ export function vaultDoctor(value: string, file?: string) {
   return { ok, points, objects: referenced.size, failedObjects: failures.size, unreferenced, unknown,
     logicalBytes: ok ? logicalBytes : null, storedBytes: ok ? stored : null };
 }
+
+// Verify only the selected path, never treating an absent file as damage or
+// an unreadable manifest as evidence of deletion. No Git or persistent index.
+export function verifiedHistory(value: string, file: string) {
+  if (!portablePath(file)) throw new Error('Unsupported path in snapshot.');
+  const { out, folderId } = vaultPath(value);
+  const ids = identities(out).sort();
+  const watched = fileWatch();
+  watched.watch(out);
+  const checked = new Map<string, boolean>();
+  const points = menu(out, [...ids]).map(({id, shortId}) => {
+    if (directoryId(out) !== folderId) throw new Error(changed);
+    let record;
+    try {
+      watched.watch(join(out, pointName(id)));
+      record = readManifest(out, id);
+    } catch {
+      return { id, shortId, readable: false as const, createdAt: '' };
+    }
+    const { snapshot, byOid } = record;
+    function inspect(entries: Entry[]) {
+      const entry = entries.find(e => e.path === file);
+      if (!entry) return 'absent';
+      const hash = byOid.get(entry.blobOid)!;
+      const key = [hash, entry.blobOid, entry.bytes].join(':');
+      if (!checked.has(key)) {
+        const name = blobName(hash);
+        try {
+          watched.watch(join(out, name));
+          readBlob(out, entry, hash);
+          checked.set(key, true);
+        } catch {
+          checked.set(key, false);
+        }
+      }
+      return checked.get(key) ? 'verified' : 'failed';
+    }
+    return { id, shortId, readable: true as const, createdAt: snapshot.createdAt,
+      working: inspect(snapshot.working), staged: inspect(snapshot.staged) };
+  });
+  if (directoryId(out) !== folderId || ids.join() !== identities(out).sort().join()) throw new Error(changed);
+  checkMarker(out);
+  watched.check();
+  return points.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}

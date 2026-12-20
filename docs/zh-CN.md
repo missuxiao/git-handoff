@@ -27,10 +27,10 @@ handoff check
 
 ## 用 npm 安装或升级
 
-准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.4) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.4.tgz`，在下载目录运行：
+准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.5) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.5.tgz`，在下载目录运行：
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.4.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.5.tgz
 handoff --version
 handoff welcome --lang zh
 ```
@@ -43,7 +43,7 @@ handoff welcome --lang zh
 
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.4)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.4.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.5)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.5.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
@@ -116,6 +116,8 @@ $ handoff save "修改按钮文案"
 
 `handoff check --max-files 5 --quiet` 只把本次路径上限从 20 改为 5，仍会检查任务范围和受保护路径。通过（退出码 0）和需要复核（1）都不打印内容；检查失败（2）会向标准错误输出原因。想知道为什么需要复核，去掉 `--quiet` 再跑一次。`--quiet` 不能与 `--json` 同用。
 
+**逐版核验文件**　暂停写入后运行 `handoff history --file button.txt --vault "$HOME/handoff-vault" --verify`。无需 Git，读取各份清单，只核验两层中指定路径的文件内容。文件不存在和清单不可读分开报告。失败时返回 2 并保留部分结果，返回 0 也可能没有匹配。另存前请核对独立保留的摘要。
+
 **离线体检**　暂停写入后运行 `handoff doctor --vault "$HOME/handoff-vault" --file button.txt`，无需 Git。逐个核验每份备份的工作区和暂存区。可选的路径只标出通过、失败或不存在，不缩小检查范围。清单不可读时该点未知。损坏、空库、未知文件或孤立对象返回 2。通过返回 0 并显示两层累计字节和库文件总长度。不会自动修复或删除。请独立保存摘要以核对历史。
 
 保存要求 Git 元数据目录支持硬链接。中断可能留下锁或临时文件。请暂停其他写入，先运行 `handoff doctor`。记录与 Git 引用之间发生中断仍可能留下不完整配对。
@@ -162,7 +164,7 @@ handoff --help
 如果已有本地构建的 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.4.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.5.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 

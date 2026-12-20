@@ -28,10 +28,10 @@ handoff check
 
 ## npm でインストール・更新する
 
-Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.4) の **Assets** から `git-handoff-0.2.0-alpha.4.tgz` をダウンロードし、そのディレクトリで実行します。
+Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.5) の **Assets** から `git-handoff-0.2.0-alpha.5.tgz` をダウンロードし、そのディレクトリで実行します。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.4.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.5.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ handoff welcome --lang en
 
 ## デモを試す
 
-Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.4) の **Assets** にある `git-handoff-source-0.2.0-alpha.4.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
+Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.5) の **Assets** にある `git-handoff-source-0.2.0-alpha.5.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
 
 ```sh
 npm ci
@@ -132,6 +132,8 @@ handoff check
 
 `handoff check --max-files 5 --quiet` は今回だけパス数の上限を 20 から 5 に変更します。作業範囲と保護対象も引き続き確認します。成功（終了コード 0）と要確認（1）は無出力で、エラー（2）は標準エラー出力に理由を表示します。要確認の理由を見るには `--quiet` を外して再実行してください。`--quiet` と `--json` は併用できません。
 
+**ファイル履歴の検証**　書き込みを止めて `handoff history --file button.txt --vault "$HOME/handoff-vault" --verify` を実行します。Git を使わずに各一覧を読み、両層の指定ファイルだけを検証します。ファイルの不在と一覧の読み取り失敗を区別します。失敗時は部分結果と終了コード 2 を返します。該当なしでも 0 になります。復元前に別途保管したダイジェストを照合してください。
+
 **オフライン診断**　書き込みを止めて `handoff doctor --vault "$HOME/handoff-vault" --file button.txt` を実行します。Git は不要です。全バックアップの両層を検証し、任意の指定パスについて成功・失敗・該当なしを表示します。読めない一覧は不明です。破損、空の保管庫、不明なファイル、孤立したオブジェクトは終了コード 2 です。成功時は 0 で、延べバイト数と保管庫のファイルサイズを表示します。自動修復や削除は行いません。ダイジェストを別途保管してください。
 
 保存には Git の管理ディレクトリでハードリンクが必要です。中断でロックや一時ファイルが残る場合は書き込みを止めて `handoff doctor` を実行してください。記録と参照を発行する間の中断で片方だけが残る場合があります。
@@ -218,7 +220,7 @@ HANDOFF のバナーが出るのはガイドの起動時に一度だけです。
 ローカルでビルドした `.tgz` をグローバルにインストールせずに試すには、ファイルがあるディレクトリで次のコマンドを実行します。ファイル名は手元のものに合わせてください。
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.4.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.5.tgz" -- handoff welcome
 ```
 
 ## スクリプトから使う

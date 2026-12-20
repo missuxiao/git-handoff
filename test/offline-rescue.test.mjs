@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -38,7 +39,7 @@ function client(opts) {
 }
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'offline rescue '));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'offline rescue ')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   const repo = join(root, 'project');
   mkdirSync(join(repo, 'src'), { recursive: true });
@@ -164,4 +165,80 @@ test('two checkpoints survive loss of the repository: list, verify and recover o
   offline.confirm(newer, offline.preview(newer), latest.id);
   assert.equal(readFileSync(join(other, file), 'utf8'), 'latest work');
   assert.equal(existsSync(join(other, 'removed.txt')), false);
+});
+
+test('verified file history distinguishes deletion, empty data, damage and unreadable manifests without Git', t => {
+  const { root, repo, env, online, point } = fixture(t);
+  writeFileSync(join(repo, file), '');
+  const later = online.ok('save', 'empty working copy');
+  const vault = join(root, 'offline');
+  for (const {id} of [point, later]) {
+    const args = ['backup', id, '--vault', vault];
+    online.confirm(args, online.preview(args), id);
+  }
+  const opts = {cwd:root, env:{...env, PATH:''}, encoding:'utf8', windowsHide:true};
+  const query = (name, status=0) => {
+    const p = spawnSync(process.execPath, [cli,'history','--verify','--vault',vault,'--file',name,'--json'],opts);
+    assert.equal(p.status,status,p.stderr+p.stdout);
+    assert.equal(p.stderr,'');
+    assert.ok(!p.stdout.includes(root) && !p.stdout.includes('empty working copy'));
+    return JSON.parse(p.stdout);
+  };
+  const deleted = query('removed.txt');
+  assert.deepEqual(deleted.map(p => [p.id,p.working,p.staged]), [
+    [later.id,'absent','absent'], [point.id,'verified','verified'],
+  ]);
+  assert.equal(query(file)[0].working,'verified');
+  assert.ok(query('never').every(p => p.working === 'absent' && p.staged === 'absent'));
+  const offline = client(opts);
+  const recover = ['recover',point.id,'--vault',vault,'--file','removed.txt','--layer','working','--out',join(root,'found')];
+  offline.confirm(recover, offline.preview(recover), point.id);
+  assert.equal(readFileSync(join(root,'found'),'utf8'),'before deletion');
+  const record = join(vault,'point-'+later.id+'.json');
+  const empty = createHash('sha256').update('').digest('hex');
+  const blob = join(vault,'blob-'+empty+'.z');
+  writeFileSync(blob,'broken');
+  assert.deepEqual(query('removed.txt'),deleted);
+  const partial = query(file,2);
+  assert.equal(partial[0].working,'failed');
+  assert.equal(partial[0].staged,'verified');
+  assert.equal(partial[1].working,'verified');
+  assert.equal(readFileSync(blob,'utf8'),'broken');
+  writeFileSync(record,'{}');
+  const mixed = query(file,2);
+  assert.equal(mixed.find(p=>p.id===later.id).readable,false);
+  assert.equal(mixed.find(p=>p.id===point.id).working,'verified');
+  for(const args of [['history','--file',file],['history','--vault',vault,'--file',file,'--verify'],
+    ['history','--vault',vault,'--file','../escape'],['recover',point.id,'--vault',vault,'--layer','working','--tree','--out',join(root,'bad')],
+    ['save'],['doctor','--vault',vault],['verify',point.id,'--vault',vault]]) offline.fail(...args,'--verify');
+});
+
+test('verified history rejects a changed object or manifest during the scan', t => {
+  const { root, online, env, point } = fixture(t);
+  const vault = join(root, 'scan');
+  const args = ['backup', point.id, '--vault', vault];
+  online.confirm(args, online.preview(args), point.id);
+  const hash = createHash('sha256').update(working).digest('hex');
+  for (const name of ['blob-' + hash + '.z', 'point-' + point.id + '.json']) {
+    const target = join(vault, name);
+    const before = readFileSync(target);
+    // Change only the disposable fixture at the second inventory, after reading the blob.
+    const hook = [
+      "import fs from 'node:fs';",
+      "import { syncBuiltinESMExports } from 'node:module';",
+      "const original = fs.readdirSync; let count = 0;",
+      "fs.readdirSync = (...args) => {",
+      "  if (args[0] === process.env.TEST_VAULT && ++count === 2) fs.appendFileSync(process.env.TEST_TARGET, 'x');",
+      "  return original(...args);",
+      "}; syncBuiltinESMExports();",
+    ].join('\n');
+    const p = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(hook),
+      cli, 'history', '--file', file, '--vault', vault, '--verify', '--json'],
+      {cwd:root, env:{...env, TEST_TARGET:target, TEST_VAULT:vault}, encoding:'utf8'});
+    assert.equal(p.status, 2, p.stdout + p.stderr);
+    assert.equal(p.stdout, '');
+    assert.match(JSON.parse(p.stderr).error, /changed/i);
+    assert.equal(readFileSync(target).length, before.length + 1);
+    writeFileSync(target,before);
+  }
 });
