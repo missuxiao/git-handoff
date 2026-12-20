@@ -108,7 +108,7 @@ export function gitSource(cwd: string, id: string, selection?: { layer: Layer; f
 export function gitHistory(cwd: string, file: string) {
   if (!portablePath(file)) throw new Error('Unsupported path in snapshot.');
   const cache = new Map<string, Entry | null>();
-  return checkpointMenu(cwd).map(({ id, shortId, createdAt, worktree, oid, indexOid }) => {
+  return checkpointMenu(cwd, 'summary').map(({ id, shortId, createdAt, worktree, oid, indexOid }) => {
     function lookup(tree: string) {
       if (!cache.has(tree)) cache.set(tree, treeEntries(worktree, tree, file, true)[0] ?? null);
       return cache.get(tree)!;

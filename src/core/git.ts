@@ -7,7 +7,14 @@ const oidPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** Call Git without a shell. Preserve whitespace, including NUL-terminated paths. */
 export function git(cwd: string, args: string[], strict = false): string {
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(gitBytes(cwd, args, undefined, strict));
+  const output = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(gitBytes(cwd, args, undefined, strict));
+  // Only inspect options. A literal path after -- may itself be named "-z".
+  const end = args.indexOf('--');
+  const nul = args.indexOf('-z');
+  if (nul >= 0 && (end < 0 || nul < end) && output && !output.endsWith('\0')) {
+    throw new Error('Incomplete Git path listing.');
+  }
+  return output;
 }
 
 export function gitBytes(cwd: string, args: string[], input?: Buffer, strict = false): Buffer {

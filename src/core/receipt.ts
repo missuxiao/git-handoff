@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { directoryId, fileWatch, location } from './places.js';
-import { INCOMPLETE, MAX_ENTRIES, MAX_FILE, MAX_LAYER, portablePath, sha256, type Layer } from './snapshot.js';
+import { INCOMPLETE, MAX_ENTRIES, MAX_FILE, MAX_LAYER, portableNameKey, portablePath, sha256, type Layer } from './snapshot.js';
 import { readCopy } from './vault-io.js';
 
 export const receiptSuffix = '.handoff.json';
@@ -86,7 +86,7 @@ function checkTree(out: string, receipt: Receipt, allowMarker: boolean,
       const name = decode.decode(nameBytes);
       if (!prefix && name === INCOMPLETE && allowMarker) continue;
       // Match snapshot registration before treeHash normalizes full paths.
-      const key = name.normalize('NFC').toUpperCase();
+      const key = portableNameKey(name);
       if (siblings.has(key)) throw new Error(mismatch);
       siblings.add(key);
       const relative = prefix + name;

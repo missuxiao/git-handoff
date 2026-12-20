@@ -45,12 +45,16 @@ function exact(value: unknown, names: string[]) {
 
 type Directory = Map<string, { name: string; children?: Directory }>;
 
+export function portableNameKey(name: string) {
+  return name.normalize('NFC').toUpperCase();
+}
+
 function register(root: Directory, path: string) {
   let created = 0;
   const parts = path.split('/');
   let dir = root;
   for (const [i, name] of parts.entries()) {
-    const key = name.normalize('NFC').toUpperCase();
+    const key = portableNameKey(name);
     const last = i === parts.length - 1;
     const old = dir.get(key);
     if (old && (old.name !== name || last || !old.children)) throw new Error('Conflicting paths in snapshot.');

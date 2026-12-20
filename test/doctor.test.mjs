@@ -277,3 +277,42 @@ test('check tolerates an index format rewrite with identical staged contents', t
   assert.equal(readFileSync(join(cwd, '.git', 'index')).readUInt32BE(4), 4);
   assert.equal(r.status, 0, r.stderr);
 });
+
+test('check refuses truncated Git path records without printing the partial path', t => {
+  const { init, save, opts } = fixture(t);
+  init();
+  save();
+  for (const flag of ['--name-status', '--others', '--stage']) {
+    const r = withFault(opts, `
+      const cp = require('node:child_process');
+      const flag = ${JSON.stringify(flag)};
+      for (const method of ['execFileSync', 'spawnSync']) {
+        const run = cp[method];
+        cp[method] = (cmd, args, opts) => {
+          const result = run(cmd, args, opts);
+          if (cmd !== 'git' || !args.includes(flag)) return result;
+          const partial = Buffer.from((flag === '--name-status' ? 'M\\0' : flag === '--stage' ? 'H ' : '') + 'private-partial');
+          return method === 'spawnSync' ? { ...result, stdout: partial } : partial;
+        };
+      }
+    `, 'check', '--json');
+    assert.equal(r.status, 2, flag);
+    assert.equal(r.stdout, '');
+    assert.doesNotMatch(r.stderr, /private-partial/);
+  }
+});
+
+test('latest selection handles ties and validates unrelated records even with an explicit ID', t => {
+  const { init, save, opts, dir } = fixture(t);
+  init();
+  const a = save(), b = save(), c = save();
+  const put = p => writeFileSync(join(dir, p.id + '.json'), JSON.stringify(p));
+  const check = (...args) => spawnSync(process.execPath, [cli, 'check', ...args, '--json'], opts);
+  for (const p of [a, b, c]) put({ ...p, createdAt: a.createdAt });
+  assert.equal(check().status, 2);
+  assert.equal(JSON.parse(check(b.id).stdout).id, b.id);
+  put({ ...c, createdAt: new Date(Date.parse(a.createdAt) + 1000).toISOString() });
+  assert.equal(JSON.parse(check().stdout).id, c.id);
+  put({ ...a, untracked: [null] });
+  assert.equal(check(c.id).status, 2);
+});

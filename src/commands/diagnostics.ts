@@ -62,6 +62,7 @@ const translations = new Map([
   ['Check Git installation, permissions and repository state.', '请检查 Git 安装、权限和仓库状态。'],
   ['Git or working directory not found.', '找不到 Git 或工作目录。'],
   ['Git output exceeds 64 MiB.', 'Git 输出超过 64 MiB。'],
+  ['Incomplete Git path listing.', 'Git 返回的路径列表不完整，请重试。'],
   ['Git snapshot failed. Check Git identity and index state.', '创建快照失败，请检查 Git 身份设置和暂存区。'],
   ['Custom Git repository or index environment is not supported.', '暂不支持用环境变量指定 Git 仓库或暂存区。'],
   ['Invalid checkpoint directory.', '检查点目录无效。'],

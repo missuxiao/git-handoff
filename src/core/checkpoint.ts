@@ -80,7 +80,8 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
   }
   try {
     // An incomplete old record would make even a new checkpoint unreadable.
-    const existing = readAll(repo);
+    const existing: Pick<Checkpoint, 'id'>[] = [];
+    scan(repo, ({ id }) => existing.push({ id }));
     const id = prefix(repo) + randomBytes(8).toString('hex');
     const paths = untracked(repo.root);
     const stash = git(repo.root, ['stash', 'create']).trim();
@@ -162,16 +163,17 @@ function metadataEntries(dir: string) {
 
 // The strict reader and the diagnostic inventory share the same validation.
 // Only doctor may continue past a malformed record; other callers fail closed.
-function scan(repo: Repo, diagnostic: boolean) {
+function scan(repo: Repo, visit: ((point: Checkpoint) => void) | 'diagnose') {
+  const diagnostic = visit === 'diagnose';
   const dir = storage(repo);
   const records = references(repo);
-  const result: Checkpoint[] = [];
+  const worktreePrefix = prefix(repo);
   const counts = { valid: 0, metadataOnly: 0, refOnly: 0, invalidMetadata: 0, invalidPair: 0 };
   const digest = diagnostic ? createHash('sha256').update(JSON.stringify([...records])) : undefined;
   for (const entry of metadataEntries(dir)) {
     const id = entry.slice(0, -5);
     const file = join(dir, entry);
-    const regular = idPattern.test(id) && id.startsWith(prefix(repo)) && lstatSync(file).isFile();
+    const regular = idPattern.test(id) && id.startsWith(worktreePrefix) && lstatSync(file).isFile();
     const data = regular ? readFileSync(file) : null;
     digest?.update(JSON.stringify([entry, data?.length]));
     if (data) digest?.update(data);
@@ -183,7 +185,7 @@ function scan(repo: Repo, diagnostic: boolean) {
     else if (!matchesReference(point, ref)) counts.invalidPair++;
     else {
       counts.valid++;
-      if (!diagnostic) result.push(point);
+      if (!diagnostic) visit(point);
       continue;
     }
     if (!diagnostic) throw new Error(invalidMessage);
@@ -194,28 +196,28 @@ function scan(repo: Repo, diagnostic: boolean) {
     if (idPattern.test(id) && oidPattern.test(oid) && type === 'commit' && !symref) counts.refOnly++;
     else counts.invalidPair++;
   }
-  return { counts, result, fingerprint: digest?.digest('hex') };
+  return { counts, fingerprint: digest?.digest('hex') };
 }
 
 export function inspectCheckpoints(repo: Repo) {
-  const { counts, fingerprint } = scan(repo, true);
-  return { counts, fingerprint };
+  return scan(repo, 'diagnose');
 }
 
-function readAll(repo: Repo): Checkpoint[] {
-  const { result } = scan(repo, false);
+function readAll<T extends Pick<Checkpoint, 'createdAt'>>(repo: Repo, project: (point: Checkpoint) => T) {
+  const result: T[] = [];
+  scan(repo, point => result.push(project(point)));
   return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function list(cwd: string): Promise<Checkpoint[]> {
-  return readAll(repository(cwd));
+  return readAll(repository(cwd), p => p);
 }
 
 // A checkpoint starts with the same eight worktree digits for every local
 // record. Abbreviate only the random suffix, preserving full IDs for storage.
 const shortPattern = /^[a-f0-9]{4,16}$/;
 
-export function shortId(id: string, points: Checkpoint[]): string {
+export function shortId(id: string, points: readonly Pick<Checkpoint, 'id'>[]): string {
   const suffix = id.slice(scopeLength);
   let length = 4;
   for (const point of points) {
@@ -227,53 +229,68 @@ export function shortId(id: string, points: Checkpoint[]): string {
 }
 
 // In sorted order, only immediate neighbours can share the longest prefix.
-export function withShortIds(points: Checkpoint[]) {
+export function withShortIds<T extends Pick<Checkpoint, 'id'>>(points: T[]) {
   const sorted = [...points].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const ids = new Map(sorted.map((point, i) => [point.id,
     shortId(point.id, sorted.slice(Math.max(0, i - 1), i + 2))]));
   return points.map(p => ({ ...p, shortId: ids.get(p.id)! }));
 }
 
-function matches(repo: Repo, point: Checkpoint) {
+function matches(repo: Repo, point: Pick<Checkpoint, 'head' | 'branch'>) {
   return point.head === repo.head && point.branch === repo.branch;
 }
 
-export function checkpointMenu(cwd: string) {
+export function checkpointMenu(cwd: string, detail: 'full' | 'summary' = 'full') {
   const repo = repository(cwd);
-  const points = withShortIds(readAll(repo));
+  const points = withShortIds(readAll(repo, point => {
+    if (detail === 'full') return point;
+    const { untracked, ...summary } = point;
+    return summary;
+  }));
   const [first, second] = points.filter(p => matches(repo, p));
   const current = first?.createdAt === second?.createdAt ? undefined : first;
   return points.map(p => ({ ...p, isDefault: p === current, available: matches(repo, p) }));
 }
 
-function checkpointCandidates(cwd: string, id?: string) {
+function selectCheckpoint(cwd: string, id?: string) {
   const key = id?.toLowerCase();
   if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
     throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
   }
   const repo = repositoryWithIndex(cwd);
-  const all = readAll(repo);
-  let candidates = all;
-  if (key !== undefined) {
-    candidates = candidates.filter(p => p.id === key || p.id.slice(scopeLength).startsWith(key));
-    if (candidates.length > 1) throw new Error('Ambiguous checkpoint ID. Run handoff list for a longer ID.');
-  }
-  return { repo, all, candidates };
+  // Validate the entire inventory. Keep only IDs and the current best match.
+  // Explicit IDs must be unique across branches before checking availability.
+  const all: Pick<Checkpoint, 'id'>[] = [];
+  let point: Checkpoint | undefined;
+  let ambiguous = false;
+  scan(repo, p => {
+    all.push({ id: p.id });
+    if (key !== undefined) {
+      if (p.id !== key && !p.id.slice(scopeLength).startsWith(key)) return;
+      ambiguous = point !== undefined;
+      point = p;
+    } else if (matches(repo, p)) {
+      if (!point || p.createdAt > point.createdAt) {
+        point = p;
+        ambiguous = false;
+      } else if (p.createdAt === point.createdAt) ambiguous = true;
+    }
+  });
+  if (ambiguous) throw new Error(key === undefined ? 'Ambiguous latest checkpoint. Specify an ID.' :
+    'Ambiguous checkpoint ID. Run handoff list for a longer ID.');
+  return { repo, all, point };
 }
 
 // Only explicitly named, read-only exports may cross a branch or HEAD change.
 // Keep the same worktree, reference/metadata validation and short-ID uniqueness.
 export function historicalCheckpoint(cwd: string, id: string) {
-  const { all, candidates } = checkpointCandidates(cwd, id ?? '');
-  const [point] = candidates;
+  const { all, point } = selectCheckpoint(cwd, id ?? '');
   if (!point) throw new Error('No matching checkpoint in this worktree. Run handoff list.');
   return { ...point, shortId: shortId(point.id, all) };
 }
 
 export async function resolveCheckpoint(cwd: string, id?: string) {
-  const { repo, all, candidates } = checkpointCandidates(cwd, id);
-  const [point, next] = candidates.filter(p => matches(repo, p));
-  if (!point) throw new Error('No matching checkpoint for this worktree, branch and HEAD. Run handoff list or handoff save.');
-  if (point.createdAt === next?.createdAt) throw new Error('Ambiguous latest checkpoint. Specify an ID.');
+  const { repo, all, point } = selectCheckpoint(cwd, id);
+  if (!point || !matches(repo, point)) throw new Error('No matching checkpoint for this worktree, branch and HEAD. Run handoff list or handoff save.');
   return { ...point, shortId: shortId(point.id, all), gitDir: repo.gitDir, indexDigest: repo.indexDigest };
 }

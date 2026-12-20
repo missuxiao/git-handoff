@@ -11,7 +11,7 @@ if (!lstatSync(join(cwd, '.git'), { throwIfNoEntry: false })) {
   process.exit(0);
 }
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
-const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).replace(/\n$/, '');
+const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true }).replace(/\n$/, '');
 if (git('rev-parse', '--show-prefix') !== '') throw Error('Expected the source checkout root.');
 const dir = join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'info');
 const file = join(dir, 'exclude');
