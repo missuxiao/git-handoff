@@ -27,10 +27,10 @@ handoff check
 
 ## 用 npm 安装或升级
 
-准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.2.tgz`，在下载目录运行：
+准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.3) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.3.tgz`，在下载目录运行：
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.2.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.3.tgz
 handoff --version
 handoff welcome --lang zh
 ```
@@ -39,13 +39,11 @@ handoff welcome --lang zh
 
 如果当前目录和工作区指向不同的 Git 仓库，或 HEAD 和分支不匹配，工具会拒绝保存。校验时请暂停其他写入：`verify` 和 `audit` 会在报告成功前复查文件信息，但不会锁住文件。
 
-检查时请暂停编辑和暂存。扫描未跟踪文件时 Git 发出警告，或比较期间检测到暂存区索引变化，`check` 都会返回 2。处理警告或等写入结束后再试。检查点记录含无效 UTF-8 时会拒绝读取。另存目录中如有名称规范化后冲突的同级项，`audit` 会拒绝通过。
-
 > **未跟踪文件只记录路径，无法恢复内容。**
 
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.2.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.3)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.3.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
@@ -114,6 +112,12 @@ $ handoff save "修改按钮文案"
 
 ### 提交前检查
 
+**alpha.3 新增** 只看数量、不显示路径和标签，用 `handoff diff --stat`；只看去重后的路径，用 `handoff diff --name-only`。两者不能同用。
+
+`handoff check --max-files 5 --quiet` 只把本次路径上限从 20 改为 5，仍会检查任务范围和受保护路径。通过（退出码 0）和需要复核（1）都不打印内容；检查失败（2）会向标准错误输出原因。想知道为什么需要复核，去掉 `--quiet` 再跑一次。`--quiet` 不能与 `--json` 同用。
+
+检查时请暂停编辑和暂存。扫描未跟踪文件时 Git 发出警告，或比较期间检测到暂存区索引变化，`check` 都会返回 2。处理警告或等写入结束后再试。检查点记录含无效 UTF-8 时会拒绝读取。另存目录中如有名称规范化后冲突的同级项，`audit` 会拒绝通过。
+
 `handoff check` 按路径合并暂存区、工作区及未跟踪名单的增减。同一路径只算一次，重命名算旧、新两条。超出约定范围、超过 20 条，或出现下列路径时提示复核：
 
 - 任意目录的 `.env` 或 `.env.*`，不含 `.env.example`；
@@ -154,7 +158,7 @@ handoff --help
 如果已有本地构建的 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.2.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.3.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 

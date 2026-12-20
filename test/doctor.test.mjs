@@ -316,3 +316,32 @@ test('latest selection handles ties and validates unrelated records even with an
   put({ ...a, untracked: [null] });
   assert.equal(check(c.id).status, 2);
 });
+
+test('name-only and quiet skip overlap queries and keep Git subprocesses hidden', t => {
+  const { init, git, save, cwd, opts } = fixture(t);
+  init();
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  writeFileSync(join(cwd, 'draft'), 'staged');
+  git('add', 'draft');
+  save();
+  writeFileSync(join(cwd, 'draft'), 'edited');
+  const probe = `
+    const cp = require('node:child_process');
+    for (const method of ['execFileSync', 'spawnSync']) {
+      const run = cp[method];
+      cp[method] = (cmd, args, opts) => {
+        if (cmd === 'git' && (!opts.windowsHide || opts.shell || args.includes('--name-only'))) {
+          throw new Error('Unexpected Git invocation');
+        }
+        return run(cmd, args, opts);
+      };
+    }
+  `;
+  const names = withFault(opts, probe, 'diff', '--name-only', '--json');
+  assert.equal(names.status, 0, names.stderr);
+  assert.deepEqual(JSON.parse(names.stdout), ['draft']);
+  const quiet = withFault(opts, probe, 'check', '--quiet');
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.equal(quiet.stdout + quiet.stderr, '');
+});

@@ -22,15 +22,30 @@ function changes(root: string, baseline: string, staged: boolean): Change[] {
   return result;
 }
 
-export async function diff(cwd: string, id?: string) {
+export async function compare(cwd: string, id?: string) {
   const point = await resolveCheckpoint(cwd, id);
   const delta = diffFromCheckpoint(point);
-  return { ...delta, overlapPaths: overlappingPaths(point, changedPaths(delta)) };
+  return { point, delta, paths: changedPaths(delta) };
+}
+
+export async function diff(cwd: string, id?: string) {
+  const { point, delta, paths } = await compare(cwd, id);
+  return { ...delta, overlapPaths: overlappingPaths(point, paths) };
+}
+
+export async function diffStats(cwd: string, id?: string) {
+  const { point, delta, paths } = await compare(cwd, id);
+  return {
+    files: paths.size, staged: delta.staged.length, working: delta.working.length,
+    addedUntracked: delta.addedUntracked.length, removedUntracked: delta.removedUntracked.length,
+    overlaps: overlappingPaths(point, paths).length,
+  };
 }
 
 export function changedPaths(delta: ReturnType<typeof diffFromCheckpoint>) {
-  const changed = new Set([...delta.staged, ...delta.working].map(c => c.path));
-  for (const path of [...delta.addedUntracked, ...delta.removedUntracked]) changed.add(path);
+  const changed = new Set<string>();
+  for (const layer of [delta.staged, delta.working]) for (const { path } of layer) changed.add(path);
+  for (const layer of [delta.addedUntracked, delta.removedUntracked]) for (const path of layer) changed.add(path);
   return changed;
 }
 

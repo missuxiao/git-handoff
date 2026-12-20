@@ -1,9 +1,7 @@
 import { basename } from 'node:path/posix';
-import { resolveCheckpoint } from './checkpoint.js';
 import { outsideScope } from './scope.js';
-import { changedPaths, diffFromCheckpoint, overlappingPaths } from './diff.js';
+import { compare, overlappingPaths } from './diff.js';
 
-const maxFiles = 20;
 const lockfiles = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml']);
 
 function isProtected(path: string): boolean {
@@ -13,10 +11,8 @@ function isProtected(path: string): boolean {
     (file.startsWith('.env.') && file !== '.env.example');
 }
 
-export async function check(cwd: string, id?: string, includeOverlap = true) {
-  const point = await resolveCheckpoint(cwd, id);
-  const delta = diffFromCheckpoint(point);
-  const paths = changedPaths(delta);
+export async function check(cwd: string, id?: string, includeOverlap = true, maxFiles = 20) {
+  const { point, delta, paths } = await compare(cwd, id);
   const protectedPaths = [...paths].filter(isProtected).sort();
   const outOfScopePaths = point.scopes ? outsideScope(paths, point.scopes) : [];
   const overLimit = paths.size > maxFiles;

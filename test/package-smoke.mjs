@@ -96,7 +96,21 @@ try {
   assert.deepEqual(delta.staged, []);
   assert.equal(delta.shortId, saved.shortId);
   assert.equal(JSON.parse(git('handoff', 'check', '--json')).ok, true);
+  assert.deepEqual(JSON.parse(git('handoff', 'diff', '--name-only', '--json')), ['sample.txt']);
+  assert.equal(JSON.parse(git('handoff', 'diff', '--stat', '--json')).files, 1);
+  function quiet(status, id = saved.shortId) {
+    const check = spawnSync('git', ['handoff', 'check', id, '--max-files', '5', '--quiet'], {
+      cwd: repo, env, encoding: 'utf8', windowsHide: true,
+    });
+    assert.equal(check.status, status, check.stderr);
+    assert.equal(check.stdout, '');
+    if (status === 2) assert.ok(check.stderr.trim());
+    else assert.equal(check.stderr, '');
+  }
+  quiet(0);
+  quiet(2, 'not-an-id');
   writeFileSync(join(repo, 'yarn.lock'), 'demo');
+  quiet(1);
   const review = spawnSync('git', ['handoff', 'check', saved.shortId, '--json'], {
     cwd: repo, env, encoding: 'utf8', windowsHide: true,
   });
@@ -142,7 +156,7 @@ try {
   assert.equal(audit.id, saved.id);
   assert.equal(audit.sha256, copy.sha256);
   assert.deepEqual(checkout(), before);
-  console.log('Offline package smoke passed: handoff, git-handoff, git handoff; backup, verify, recover, audit.');
+  console.log('Offline package smoke passed: handoff, git-handoff, git handoff; summaries, quiet 0/1/2, backup, verify, recover, audit.');
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
 }

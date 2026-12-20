@@ -322,15 +322,16 @@ test('human output follows locale without translating data or JSON', t => {
 
 function command(t) {
   const data = fixture(t);
-  const run = (status, ...args) => {
+  const result = (status, ...args) => {
     const p = spawnSync(process.execPath, [cli, ...args], {
       cwd: data.cwd, env: { ...data.env, LC_ALL: 'en_US.UTF-8' }, encoding: 'utf8',
     });
     assert.equal(p.status, status, p.stderr + p.stdout);
     if (status === 2) assert.ok(p.stderr.trim());
-    return p.stdout;
+    return p;
   };
-  return { ...data, run };
+  const run = (...args) => result(...args).stdout;
+  return { ...data, run, result };
 }
 
 test('Show the installed CLI version', t => {
@@ -572,4 +573,105 @@ test('list filters reject duplicates and offline vault combinations', t => {
     run(2, 'backup', flag);
   }
   assert.deepEqual(ok('list'), []);
+});
+
+test('Summarize changed paths without printing their names', t => {
+  const { run, ok, write, git } = command(t);
+  write('a.txt', 'draft');
+  ok('save', 'private label');
+  write('a.txt', 'changed');
+  git('add', 'a.txt');
+  write('notes.txt', 'new');
+  const stat = ok('diff', '--stat');
+  assert.deepEqual(stat, { files: 2, staged: 1, working: 1, addedUntracked: 1, removedUntracked: 0, overlaps: 1 });
+  const text = run(0, 'diff', '--stat');
+  assert.match(text, /Changed paths: 2/);
+  assert.doesNotMatch(text, /a\.txt|notes|private label/);
+  run(2, 'save', '--stat');
+});
+
+test('List changed names once across all layers', t => {
+  const { run, ok, git, write } = command(t);
+  ok('save');
+  assert.deepEqual(ok('diff', '--name-only'), []);
+  write('a.txt', 'changed');
+  git('add', 'a.txt');
+  write('-other file', 'x');
+  assert.deepEqual(ok('diff', '--name-only'), ['-other file', 'a.txt']);
+  assert.equal(run(0, 'diff', '--name-only'), '"-other file"\n"a.txt"\n');
+  run(2, 'diff', '--stat', '--name-only');
+  run(2, 'save', '--name-only');
+});
+
+test('Set a per-check file budget', t => {
+  const { run, ok, write, result } = command(t);
+  ok('save', '--scope', 'a.txt', '--scope', 'b.txt');
+  write('a.txt', 'B');
+  assert.equal(ok('check', '--max-files=1').maxFiles, 1);
+  write('b.txt', 'B');
+  assert.equal(JSON.parse(run(1, 'check', '--max-files=1', '--json')).overLimit, true);
+  const quiet = result(1, 'check', '--max-files', '1', '--quiet');
+  assert.equal(quiet.stdout, '');
+  assert.equal(quiet.stderr, '');
+  assert.equal(ok('check').maxFiles, 20);
+  write('.env', 'example');
+  const report = JSON.parse(run(1, 'check', '--max-files=100', '--json'));
+  assert.deepEqual(report.protectedPaths, ['.env']);
+  assert.deepEqual(report.outOfScopePaths, ['.env']);
+  for (const value of ['0', '1.2', 'NaN', '1e3', '-1']) run(2, 'check', '--max-files=' + value);
+  run(2, 'save', '--max-files=5');
+  run(2, 'check', '--max-files', '1', '--max-files=100');
+  run(2, 'check', '--max-files=bad', '--max-files', '2');
+});
+
+test('Support silent policy checks in automation', t => {
+  const { run, ok, write, result } = command(t);
+  assert.equal(run(2, 'check', '--quiet'), '');
+  ok('save');
+  const quiet0 = result(0, 'check', '--quiet');
+  assert.equal(quiet0.stdout, '');
+  assert.equal(quiet0.stderr, '');
+  write('.env', 'dummy');
+  const quiet1 = result(1, 'check', '--quiet');
+  assert.equal(quiet1.stdout, '');
+  assert.equal(quiet1.stderr, '');
+  assert.match(run(1, 'check'), /Protected/);
+  run(2, 'check', '--quiet', '--json');
+  run(2, 'save', '--quiet');
+  run(2, '--version', '--quiet', '--json');
+});
+
+test('quiet never reports success for informational shortcuts', t => {
+  const { run } = command(t);
+  for (const extra of ['--help', '-h', '--version', '--json']) {
+    assert.equal(run(2, 'check', '--quiet', extra), '');
+  }
+  assert.equal(run(2, '--quiet', '--help'), '');
+  assert.match(run(0, 'check', '--help'), /Git Handoff/);
+});
+
+test('error format ignores positional --json after the option terminator', t => {
+  const { result } = command(t);
+  for (const args of [['unknown'], ['--unknown']]) {
+    assert.match(result(2, ...args, '--', '--json').stderr, /^Error:/);
+    assert.ok(JSON.parse(result(2, ...args, '--json', '--', '--json').stderr).error);
+  }
+});
+
+test('review options cannot be repeated or routed to recovery', t => {
+  const { run } = command(t);
+  run(0, 'save');
+  for (const [cmd, flag] of [['diff', '--stat'], ['diff', '--name-only'], ['check', '--quiet'], ['check', '--max-files=2']]) {
+    run(2, cmd, flag, flag);
+    run(2, 'list', '--vault', 'missing', flag);
+    run(2, 'recover', flag);
+  }
+});
+
+test('current hides old HEAD on the same branch without losing historical IDs', t => {
+  const { git, ok } = command(t);
+  const point = ok('save', 'old');
+  git('commit', '--allow-empty', '-qm', 'advance');
+  assert.deepEqual(ok('list', '--current'), []);
+  assert.equal(ok('list', '--search=old')[0].shortId, point.shortId);
 });

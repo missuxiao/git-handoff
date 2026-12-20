@@ -28,10 +28,10 @@ handoff check
 
 ## npm でインストール・更新する
 
-Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2) の **Assets** から `git-handoff-0.2.0-alpha.2.tgz` をダウンロードし、そのディレクトリで実行します。
+Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.3) の **Assets** から `git-handoff-0.2.0-alpha.3.tgz` をダウンロードし、そのディレクトリで実行します。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.2.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.3.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ handoff welcome --lang en
 
 ## デモを試す
 
-Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2) の **Assets** にある `git-handoff-source-0.2.0-alpha.2.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
+Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.3) の **Assets** にある `git-handoff-source-0.2.0-alpha.3.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
 
 ```sh
 npm ci
@@ -128,6 +128,12 @@ handoff check
 
 ## コミット前のチェック
 
+**alpha.3 の新機能** `handoff diff --stat` はパスやラベルを含めずに件数だけを、`handoff diff --name-only` は重複を除いたパスだけを表示します。併用はできません。
+
+`handoff check --max-files 5 --quiet` は今回だけパス数の上限を 20 から 5 に変更します。作業範囲と保護対象も引き続き確認します。成功（終了コード 0）と要確認（1）は無出力で、エラー（2）は標準エラー出力に理由を表示します。要確認の理由を見るには `--quiet` を外して再実行してください。`--quiet` と `--json` は併用できません。
+
+確認中は編集とステージ操作を止めてください。未追跡ファイルの走査で Git が警告した場合や比較中にインデックスの変更を検出した場合、`check` は 2 を返します。警告の原因を解消し、書き込みが終わってから再試行してください。不正な UTF-8 を含むチェックポイントは読み込めません。`audit` は正規化後に同じ名前になる同階層の項目を拒否します。
+
 `handoff check [id]` は、次のいずれかに当てはまると確認を促します。Git のコミット操作自体を止めることはありません。
 
 - 作業範囲外のパスに変更がある
@@ -208,7 +214,7 @@ HANDOFF のバナーが出るのはガイドの起動時に一度だけです。
 ローカルでビルドした `.tgz` をグローバルにインストールせずに試すには、ファイルがあるディレクトリで次のコマンドを実行します。ファイル名は手元のものに合わせてください。
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.2.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.3.tgz" -- handoff welcome
 ```
 
 ## スクリプトから使う
@@ -226,8 +232,6 @@ npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.2.t
 - 未追跡ファイルは名前だけを記録します。保存時点ですでに未追跡だったファイルの内容を編集しても検出できません。Git が無視している未追跡ファイルは除外されます。
 - 追跡済みファイルの内容は、`refs/git-handoff/` から参照できる Git オブジェクトとして残ることがあります。`git push --mirror` は避けてください。チェックポイントはローカルにしかなく、別の場所へのバックアップにはなりません。
 - 作業ツリーごとに 1 件のタスクを扱います。並行して進める場合はタスクごとにブランチと作業ツリーを分けてください。`save` と `diff` の実行中は編集を止めてください。
-
-確認中は編集とステージ操作を止めてください。未追跡ファイルの走査で Git が警告した場合や比較中にインデックスの変更を検出した場合、`check` は 2 を返します。警告の原因を解消し、書き込みが終わってから再試行してください。不正な UTF-8 を含むチェックポイントは読み込めません。`audit` は正規化後に同じ名前になる同階層の項目を拒否します。
 - スパースチェックアウト、サブモジュール、detached HEAD、競合中の状態には対応していません。作業ディレクトリを移動したり、管理情報が壊れたりすると、保存済みのチェックポイントを参照できなくなることがあります。
 - 元の場所への書き戻し、独自ルールの設定、自動クリーンアップは未対応です。
 

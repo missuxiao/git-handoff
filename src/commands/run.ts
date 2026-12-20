@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { check } from '../core/check.js';
 import { checkpointMenu, save } from '../core/checkpoint.js';
 import { doctor } from '../core/doctor.js';
-import { diff } from '../core/diff.js';
+import { compare, diff, diffStats } from '../core/diff.js';
 import { previewRollback } from '../core/rollback.js';
 import { formatPreview } from './preview-report.js';
 import { welcome } from './welcome.js';
@@ -33,6 +33,10 @@ ${rescueHelp(zh)}
   list --current         ${zh ? '只列可用检查点' : 'Only usable checkpoints'}
   list --limit N         ${zh ? '只显示最近 N 条' : 'Show the newest N results'}
   list --search text     ${zh ? '按标签片段查找' : 'Find a label fragment'}
+  diff --stat            ${zh ? '只看变更数量' : 'Show counts without paths'}
+  diff --name-only       ${zh ? '列出不重复的路径' : 'List distinct paths'}
+  check --max-files N    ${zh ? '本次路径数量上限' : 'File budget for this check'}
+  check --quiet          ${zh ? '只返回退出码，保留错误' : 'Exit status and errors only'}
   handoff doctor         ${zh ? '只读自检' : 'Diagnose repository and checkpoints'}
 
 --json  ${zh ? '机器可读输出' : 'Machine-readable output'}
@@ -54,6 +58,10 @@ export async function run(args: string[]) {
       'current': { type: 'boolean' },
       'limit': { type: 'string' },
       'search': { type: 'string' },
+      'stat': { type: 'boolean' },
+      'name-only': { type: 'boolean' },
+      'max-files': { type: 'string' },
+      'quiet': { type: 'boolean' },
       ...rescueOptions,
       scope: { type: 'string', multiple: true },
       'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -67,13 +75,18 @@ export async function run(args: string[]) {
     }
     const seen = new Set<string>();
     for (const token of tokens) {
-      if (token.kind !== 'option' || !['current', 'limit', 'search'].includes(token.name)) continue;
+      if (token.kind !== 'option' || !['current', 'limit', 'search', 'stat', 'name-only', 'quiet', 'max-files'].includes(token.name)) continue;
       if (seen.has(token.name)) throw new Error(zh && !values.json
         ? '--' + token.name + ' 只能指定一次。' : 'Specify --' + token.name + ' only once.');
       seen.add(token.name);
     }
-    if (seen.size && (positionals[0] !== 'list' || values.vault)) {
+    if ((values.current || values.limit !== undefined || values.search !== undefined) && (positionals[0] !== 'list' || values.vault)) {
       throw new Error(zh && !values.json ? '筛选仅适用于不带 --vault 的 list。' : 'Filters require list without --vault.');
+    }
+    if (values.quiet && (positionals[0] !== 'check' || values.help || values.version || values.json)) {
+      throw new Error(zh && !values.json
+        ? '--quiet 仅用于 check，不能与 --help、--version 或 --json 同用。'
+        : 'Use --quiet with check and without --help, --version or --json.');
     }
     if (values.help) return console.log(help(zh));
     if (!args.length || (!positionals.length && Object.keys(values).length === 1 && values.lang)) {
@@ -94,6 +107,18 @@ export async function run(args: string[]) {
     }
     if (values.search !== undefined && (command !== 'list' || !values.search.trim())) {
       throw new Error(zh && !values.json ? '请使用 list --search 标签片段。' : 'Use list --search with a nonempty label fragment.');
+    }
+    if (values.stat && command !== 'diff') {
+      throw new Error(zh && !values.json ? '--stat 仅用于 diff。' : 'Use --stat with diff.');
+    }
+    if (values['name-only'] && (command !== 'diff' || values.stat)) {
+      throw new Error(zh && !values.json ? '--name-only 仅用于 diff，不能与 --stat 同用。' : 'Use --name-only with diff and without --stat.');
+    }
+    const budget = values['max-files'];
+    if (budget !== undefined && (command !== 'check' || !positiveInteger(budget))) {
+      throw new Error(zh && !values.json
+        ? '请使用 check --max-files 正整数，上限只能指定一次。'
+        : 'Use check --max-files once with a positive integer.');
     }
     if (values.version) {
       const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
@@ -120,7 +145,7 @@ export async function run(args: string[]) {
         for (const path of point.untracked) console.log(`  ? ${display(path)}`);
       }
     } else if (command === 'list') {
-      let points = checkpointMenu(cwd);
+      let points = checkpointMenu(cwd, values.json ? 'full' : 'summary');
       const hasHistory = points.length > 0;
       if (values.current) points = points.filter(p => p.available);
       const fragment = values.search;
@@ -150,10 +175,28 @@ export async function run(args: string[]) {
       } else if (!example) console.log(zh ? '当前没有匹配项 → handoff save' : 'No match. → handoff save');
       else console.log(`${zh ? '指定对比' : 'Compare'}: handoff diff ${example.shortId}`);
     } else if (command === 'check') {
-      const review = await check(cwd, arg, !values.json);
+      const review = await check(cwd, arg, !values.json && !values.quiet, budget ? Number(budget) : undefined);
       if (!review.report.ok) process.exitCode = 1;
+      if (values.quiet) return;
       console.log(values.json ? JSON.stringify(review.report) : formatCheck(review, lang));
     } else if (command === 'diff') {
+      if (values['name-only']) {
+        const paths = [...(await compare(cwd, arg)).paths].sort();
+        if (values.json) return console.log(JSON.stringify(paths));
+        for (const path of paths) console.log(display(path));
+        return;
+      }
+      if (values.stat) {
+        const counts = await diffStats(cwd, arg);
+        if (values.json) return console.log(JSON.stringify(counts));
+        const labels: Record<keyof typeof counts, string> = zh
+          ? { files: '变更路径', staged: '暂存区', working: '工作区', addedUntracked: '新增未跟踪',
+              removedUntracked: '移出未跟踪列表', overlaps: '交接前后均有变化' }
+          : { files: 'Changed paths', staged: 'Staged', working: 'Working', addedUntracked: 'New untracked',
+              removedUntracked: 'No longer untracked', overlaps: 'Overlaps' };
+        for (const key of Object.keys(labels) as (keyof typeof counts)[]) console.log(labels[key] + ': ' + counts[key]);
+        return;
+      }
       const d = await diff(cwd, arg);
       if (values.json) return console.log(JSON.stringify(d));
       console.log(`${zh ? '检查点' : 'Checkpoint'}  ${d.shortId}  ${display(d.label)}`);

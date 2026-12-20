@@ -28,10 +28,10 @@ The button changed. So why is there a new GitHub Actions workflow?
 
 ## Install or upgrade with npm
 
-With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.2.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2). Run this in the download directory:
+With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.3.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.3). Run this in the download directory:
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.2.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.3.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -40,13 +40,11 @@ The npm registry build `npm install -g git-handoff@0.2.0-alpha.1` does not inclu
 
 Saving stops if the checkout points to a different Git directory or HEAD does not match the current branch. Pause edits during verification: `verify` and `audit` recheck file metadata before reporting success, but cannot lock out concurrent writers.
 
-Pause edits and staging during checks. If Git warns while scanning untracked files or an index change is detected during comparison, `check` exits with 2. Resolve the warning or wait for writes to finish before retrying. Checkpoint records with invalid UTF-8 are rejected. `audit` rejects sibling names that collide after normalization.
-
 > **Only untracked filenames are recorded. Their contents cannot be recovered.**
 
 ## Try the demo
 
-Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.2.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.2). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
+Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.3.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.3). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
 
 ```sh
 npm ci
@@ -95,6 +93,12 @@ In `doctor --json`, the `checkpoints` check counts valid pairs, metadata without
 
 ### Review before committing
 
+**New in alpha.3** Run `handoff diff --stat` for counts without paths or labels, or `handoff diff --name-only` for distinct paths. Choose one.
+
+`handoff check --max-files 5 --quiet` changes the path limit from 20 to 5 for this run only. Scope and protected paths still count. Exit 0 (pass) and 1 (review) print nothing. Exit 2 means the check failed and writes a diagnostic to stderr. To see why a review was requested, repeat the command without `--quiet`. Do not combine `--quiet` with `--json`.
+
+Pause edits and staging during checks. If Git warns while scanning untracked files or an index change is detected during comparison, `check` exits with 2. Resolve the warning or wait for writes to finish before retrying. Checkpoint records with invalid UTF-8 are rejected. `audit` rejects sibling names that collide after normalization.
+
 `handoff check [id]` requests review for out-of-scope changes, more than 20 distinct changed paths or changes to root `.github/workflows/`, any `.env` or `.env.*` except `.env.example`, or any `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. Staged, working and untracked name changes count once per path; renames count both names. It never blocks commits. Existing untracked `.env` content edits and ignored untracked files are invisible.
 
 ### Preview only
@@ -132,7 +136,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a locally built tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.2.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.3.tgz" -- handoff welcome
 ```
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.
