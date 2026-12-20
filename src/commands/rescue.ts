@@ -1,3 +1,4 @@
+import { coverage } from '../core/coverage.js';
 import { gitHistory } from '../core/git-source.js';
 import { audit } from '../core/receipt.js';
 import { files, recover } from '../core/recover.js';
@@ -15,12 +16,14 @@ export const rescueOptions = {
 type Options = { [key in keyof typeof rescueOptions]?: key extends 'tree' | 'verify' ? boolean[] : string[] };
 const usage = 'Invalid backup or recovery options. See handoff --help.';
 const allowed: Record<string, string[]> = {
-  backup: ['vault', 'confirm'], verify: ['vault', 'expect'], audit: ['out', 'expect'],
+  coverage: ['vault'], backup: ['vault', 'confirm'], verify: ['vault', 'expect'], audit: ['out', 'expect'],
   doctor: ['vault', 'file'], list: ['vault'], history: ['vault', 'file', 'verify'], files: ['vault', 'layer', 'expect'], recover: ['file', 'layer', 'out', 'confirm', 'vault', 'expect', 'tree'],
 };
 
 export function rescueHelp(zh: boolean) {
-  return `  handoff backup <id> --vault <dir>
+  return `  handoff coverage [--vault <dir>]
+                         ${zh ? '检查已保存的检查点和未跟踪文件数' : 'Review saved checkpoints and count untracked files'}
+  handoff backup <id> --vault <dir>
                          ${zh ? '将两层备份到仓库外，重复内容只存一次' : 'Back up both layers outside Git; reuse identical data'}
   handoff doctor --vault <dir> [--file <path>]
                          ${zh ? '脱离 Git 检查全部备份及指定路径' : 'Check all backups offline, optionally tracing one path'}
@@ -58,7 +61,21 @@ export function runRescue(command: string, id: string | undefined, opts: Options
   const print = (value: unknown) => console.log(JSON.stringify(value));
   const preview = (token: string) => console.log((zh ? '仅预览。核对后在原命令末尾加上：' :
     'Preview only. Check the details, then repeat with: ') + '--confirm ' + token);
-  if (command === 'doctor') {
+  if (command === 'coverage') {
+    if (id !== undefined) throw new Error(usage);
+    const report = coverage(cwd, vault);
+    if (report.points.some(p => p.status === 'failed')) process.exitCode = 2;
+    else if (!report.points.length || report.untracked || report.points.some(p => p.status === 'missing')) process.exitCode = 1;
+    if (json) print(report);
+    else {
+      const labels = zh ? { unchecked: '未检查备份', missing: '缺少备份', verified: '两层已校验', failed: '校验失败' }
+        : { unchecked: 'Backup not checked', missing: 'Backup missing', verified: 'Both layers verified', failed: 'Verification failed' };
+      console.log(zh ? '仅检查已保存的检查点，不含之后的改动。' : 'Saved checkpoints only; later edits are not covered.');
+      if (!report.points.length) console.log(zh ? '尚无检查点。' : 'No checkpoints yet.');
+      for (const p of report.points) console.log(p.shortId, labels[p.status]);
+      console.log(zh ? '当前未跟踪文件（不含忽略项）：' : 'Current untracked files (excluding ignored):', report.untracked);
+    }
+  } else if (command === 'doctor') {
     if (id !== undefined || !vault) throw new Error(usage);
     const report = vaultDoctor(vault, file);
     if (!report.ok) process.exitCode = 2;

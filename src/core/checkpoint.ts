@@ -249,7 +249,10 @@ function matches(repo: Repo, point: Pick<Checkpoint, 'head' | 'branch'>) {
 }
 
 export function checkpointMenu(cwd: string, detail: 'full' | 'summary' = 'full') {
-  const repo = repository(cwd);
+  return checkpointInventory(repository(cwd), detail);
+}
+
+export function checkpointInventory(repo: Repo, detail: 'full' | 'summary') {
   const points = withShortIds(readAll(repo, point => {
     if (detail === 'full') return point;
     const { untracked, ...summary } = point;

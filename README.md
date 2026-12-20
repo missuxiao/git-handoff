@@ -28,10 +28,10 @@ The button changed. So why is there a new GitHub Actions workflow?
 
 ## Install or upgrade with npm
 
-With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.5.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.5). Run this in the download directory:
+With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.6.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.6). Run this in the download directory:
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.5.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.6.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ Saving stops if the checkout points to a different Git directory or HEAD does no
 
 ## Try the demo
 
-Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.5.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.5). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
+Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.6.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.6). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
 
 ```sh
 npm ci
@@ -97,6 +97,8 @@ In `doctor --json`, the `checkpoints` check counts valid pairs, metadata without
 
 `handoff check --max-files 5 --quiet` changes the path limit from 20 to 5 for this run only. Scope and protected paths still count. Exit 0 (pass) and 1 (review) print nothing. Exit 2 means the check failed and writes a diagnostic to stderr. To see why a review was requested, repeat the command without `--quiet`. Do not combine `--quiet` with `--json`.
 
+Run `handoff coverage --vault "$HOME/handoff-vault"` to verify both layers of each saved checkpoint. Without a vault, backups are unchecked. Exit 1 indicates missing backups, no checkpoints or current untracked files. Failures return 2. Pause writes. Later edits are excluded.
+
 **Check a file across backups.** Pause writers. `handoff history --file button.txt --vault "$HOME/handoff-vault" --verify` reads the manifests and verifies only that path in both layers, without Git. Missing files are distinct from unreadable manifests. Failures return 2 with partial results. Exit 0 can mean no match. Verify your saved digest before recovery.
 
 **Offline backup health.** Pause writers. Run `handoff doctor --vault "$HOME/handoff-vault" --file button.txt` without Git. It checks both layers of every backup. The optional exact path highlights verified, failed or absent files. Unreadable manifests remain unknown. Damage, an empty vault, unknown files or unreferenced objects return 2. A clean result returns 0 and reports logical bytes and vault file sizes. Nothing is repaired or deleted. Keep independent digests to detect missing or replaced history.
@@ -142,7 +144,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a locally built tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.5.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.6.tgz" -- handoff welcome
 ```
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.

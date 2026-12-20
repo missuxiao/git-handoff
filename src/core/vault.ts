@@ -13,14 +13,14 @@ const invalid = 'Invalid or damaged backup manifest.';
 const badFolder = 'Use a new backup directory or an existing Git Handoff vault.';
 const maxManifest = MAX_METADATA + 4 * 1024 * 1024;
 const digest = /^[a-f0-9]{64}$/;
-const pointName = (id: string) => 'point-' + id + '.json';
-const blobName = (hash: string) => 'blob-' + hash + '.z';
+export const pointName = (id: string) => 'point-' + id + '.json';
+export const blobName = (hash: string) => 'blob-' + hash + '.z';
 
 function checkMarker(folder: string) {
   if (!readBytes(folder, MARKER, magic.length).equals(magic)) throw new Error(badFolder);
 }
 
-function vaultPath(value: string, allowNew = false, roots: string[] = []) {
+export function vaultPath(value: string, allowNew = false, roots: string[] = []) {
   const place = location(value, 'vault', roots);
   const marked = !!place.folderId && !!lstatSync(join(place.out, MARKER), { throwIfNoEntry: false });
   if (marked) checkMarker(place.out);
@@ -82,7 +82,7 @@ function encodeManifest(record: ReturnType<typeof manifest>) {
   return compact.length < raw.length ? compact : raw;
 }
 
-function readManifest(folder: string, id: string, expect?: string) {
+export function readManifest(folder: string, id: string, expect?: string) {
   let raw = readBytes(folder, pointName(id), maxManifest);
   let record;
   const decode = new TextDecoder('utf-8', { fatal: true });
@@ -110,7 +110,7 @@ function readManifest(folder: string, id: string, expect?: string) {
   return { snapshot, sha256: checked.sha256, byOid: new Map(objects.map((e, i) => [e.blobOid, hashes[i] as string])) };
 }
 
-function readBlob(folder: string, entry: Entry, hash: string) {
+export function readBlob(folder: string, entry: Entry, hash: string) {
   const packed = readBytes(folder, blobName(hash), 33 * 1024 * 1024);
   const data = unpackBlob(packed, entry.bytes);
   if (sha256(data) !== hash) throw new Error('Backup content integrity check failed.');

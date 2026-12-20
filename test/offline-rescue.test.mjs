@@ -242,3 +242,19 @@ test('verified history rejects a changed object or manifest during the scan', t 
     writeFileSync(target,before);
   }
 });
+
+test('coverage reports gaps without names and rejects unrelated switches', t => {
+  const { repo, env, online, state, point } = fixture(t);
+  const before = state();
+  const run = (...args) => spawnSync(process.execPath, [cli, 'coverage', ...args], { cwd: repo, env, encoding: 'utf8' });
+  const result = run('--json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    checked: false, untracked: 1, points: [{ id: point.id, shortId: point.shortId, status: 'unchecked' }],
+  });
+  assert.match(run('--lang', 'zh').stdout, /未检查/);
+  assert.match(run('--lang', 'en').stdout, /not checked/i);
+  for (const args of [[point.id], ['--file', file], ['--verify'], ['--vault', repo, '--vault', repo], ['--dry-run']])
+    online.fail('coverage', ...args);
+  assert.deepEqual(state(), before);
+});

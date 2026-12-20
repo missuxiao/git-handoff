@@ -8,7 +8,7 @@ import {
 const invalidTree = 'Only regular tracked files with readable sizes can be exported.';
 const invalidBatch = 'Source integrity check failed.';
 
-function treeEntries(root: string, tree: string, file?: string, history = false): Entry[] {
+export function treeEntries(root: string, tree: string, file?: string, history = false): Entry[] {
   const args = ['--literal-pathspecs', 'ls-tree', '-z', '-l', '--full-tree'];
   if (file === undefined) args.push('-r');
   args.push(tree, '--');

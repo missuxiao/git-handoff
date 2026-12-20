@@ -84,6 +84,8 @@ try {
   const saved = JSON.parse(git('handoff', 'save', 'smoke', '--scope', 'sample.txt', '--json'));
   assert.match(saved.shortId, /^[a-f0-9]{4}$/);
   assert.ok(saved.id);
+  assert.equal(JSON.parse(git('handoff', 'coverage', '--json')).points[0].status, 'unchecked');
+  assert.ok(![...packed].some(path => /generation-lab|stripe-codec|protection-lab/.test(path)));
   // Git intercepts a leading --help. Exercise locale selection on a real subcommand.
   assert.match(git('handoff', 'history', '--file', 'sample.txt', '--lang', 'zh'), /工作区.*暂存区/);
   writeFileSync(file, 'edited');
@@ -143,6 +145,11 @@ try {
     return result;
   }
   const backup = publish(repo, vault, 'backup', saved.shortId, '--vault', vault);
+  const coverage = spawnSync('git', ['handoff', 'coverage', '--vault', vault, '--json'], {
+    cwd: repo, env, encoding: 'utf8', windowsHide: true,
+  });
+  assert.equal(coverage.status, 1, coverage.stderr);
+  assert.equal(JSON.parse(coverage.stdout).points[0].status, 'verified');
   assert.match(backup.sha256, /^[a-f0-9]{64}$/);
   // Verify, export and audit outside any repository using only the installed package.
   const source = [saved.id, '--vault', vault, '--expect', backup.sha256];
