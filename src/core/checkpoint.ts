@@ -169,9 +169,19 @@ function metadataEntries(dir: string) {
   return readdirSync(dir).filter(entry => entry.endsWith('.json')).sort();
 }
 
-// The strict reader and the diagnostic inventory share the same validation.
-// Only doctor may continue past a malformed record; other callers fail closed.
-function scan(repo: Repo, visit: ((point: Checkpoint) => void) | 'diagnose') {
+// A writer links the flushed file before creating its ref. Only a comparison
+// by full ID may pass one unrelated, intact pair of names in this window.
+function linkedPending(dir: string, id: string) {
+  const lock = join(dir, 'save.lock');
+  const marker = lstatSync(lock, { throwIfNoEntry: false });
+  if (!marker?.isFile() || marker.size > 10 || !/^[1-9]\d*$/.test(readFileSync(lock, 'utf8'))) return false;
+  const pending = lstatSync(join(dir, id + '.pending'), { bigint: true, throwIfNoEntry: false });
+  const record = lstatSync(join(dir, id + '.json'), { bigint: true });
+  return pending?.isFile() && record.isFile() && record.nlink === 2n && pending.nlink === 2n &&
+    record.ino !== 0n && record.ino === pending.ino && record.dev === pending.dev;
+}
+
+function scan(repo: Repo, visit: ((point: Checkpoint) => void) | 'diagnose', comparisonId?: string) {
   const diagnostic = visit === 'diagnose';
   const dir = storage(repo);
   const records = references(repo);
@@ -189,7 +199,14 @@ function scan(repo: Repo, visit: ((point: Checkpoint) => void) | 'diagnose') {
     const ref = records.get(id);
     records.delete(id);
     if (!point) counts.invalidMetadata++;
-    else if (!ref) counts.metadataOnly++;
+    else if (!ref) {
+      counts.metadataOnly++;
+      if (comparisonId && id !== comparisonId && counts.metadataOnly === 1 && linkedPending(dir, id)) {
+        // Retain the reserved ID for short-ID collision checks.
+        if (!diagnostic) visit(point);
+        continue;
+      }
+    }
     else if (!matchesReference(point, ref)) counts.invalidPair++;
     else {
       counts.valid++;
@@ -263,7 +280,7 @@ export function checkpointInventory(repo: Repo, detail: 'full' | 'summary') {
   return points.map(p => ({ ...p, isDefault: p === current, available: matches(repo, p) }));
 }
 
-function selectCheckpoint(cwd: string, id?: string) {
+function selectCheckpoint(cwd: string, id?: string, mode: 'strict' | 'compare' = 'strict') {
   const key = id?.toLowerCase();
   if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
     throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
@@ -286,7 +303,7 @@ function selectCheckpoint(cwd: string, id?: string) {
         ambiguous = false;
       } else if (p.createdAt === point.createdAt) ambiguous = true;
     }
-  });
+  }, mode === 'compare' && key && idPattern.test(key) ? key : undefined);
   if (ambiguous) throw new Error(key === undefined ? 'Ambiguous latest checkpoint. Specify an ID.' :
     'Ambiguous checkpoint ID. Run handoff list for a longer ID.');
   return { repo, all, point };
@@ -300,8 +317,8 @@ export function historicalCheckpoint(cwd: string, id: string) {
   return { ...point, shortId: shortId(point.id, all) };
 }
 
-export async function resolveCheckpoint(cwd: string, id?: string) {
-  const { repo, all, point } = selectCheckpoint(cwd, id);
+export async function resolveCheckpoint(cwd: string, id?: string, mode: 'strict' | 'compare' = 'strict') {
+  const { repo, all, point } = selectCheckpoint(cwd, id, mode);
   if (!point || !matches(repo, point)) throw new Error('No matching checkpoint for this worktree, branch and HEAD. Run handoff list or handoff save.');
   return { ...point, shortId: shortId(point.id, all), gitDir: repo.gitDir, indexDigest: repo.indexDigest };
 }

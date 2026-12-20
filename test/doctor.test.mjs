@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -367,4 +367,66 @@ test('abrupt exit halfway through metadata leaves prior checkpoints readable and
   assert.equal(diagnose('save.lock').counts.valid, 1);
   assert.equal(spawnSync(process.execPath, [cli, 'diff', before.id], opts).status, 0);
   assert.equal(spawnSync(process.execPath, [cli, 'save'], opts).status, 2);
+});
+
+test('explicit comparisons survive interruption after linking metadata but before update-ref', t => {
+  const { init, save, dir, opts, diagnose } = fixture(t);
+  init();
+  const old = save();
+  const stopped = withFault(opts, `
+    const cp = require('node:child_process');
+    const run = cp.execFileSync;
+    cp.execFileSync = (file, args, options) => {
+      if (args.includes('update-ref')) process.exit(73);
+      return run(file, args, options);
+    };
+  `, 'save');
+  assert.equal(stopped.status, 73);
+  const pending = readdirSync(dir).find(name => name.endsWith('.pending'));
+  const id = pending.split('.')[0];
+  assert.equal(diagnose('save.lock').counts.metadataOnly, 1);
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], opts).status;
+  assert.equal(run('diff', old.id), 0);
+  assert.equal(run('check', old.id), 0);
+  for (const args of [['diff', id], ['diff', id.slice(8, 12)], ['diff', old.shortId],
+    ['rollback', old.id, '--dry-run'], ['diff'], ['list'], ['save']]) {
+    assert.equal(run(...args), 2);
+  }
+  const second = id.slice(0, -1) + ['0', '1', '2'].find(digit => !id.endsWith(digit) && !old.id.endsWith(digit));
+  const extra = join(dir, second + '.json');
+  writeFileSync(extra, readFileSync(join(dir, id + '.json'), 'utf8').replace(id, second));
+  linkSync(extra, join(dir, second + '.pending'));
+  assert.equal(run('diff', old.id), 2);
+  unlinkSync(join(dir, second + '.pending'));
+  unlinkSync(extra);
+  const lock = join(dir, 'save.lock');
+  unlinkSync(lock);
+  assert.equal(run('diff', old.id), 2);
+  writeFileSync(lock, '123');
+  unlinkSync(join(dir, pending));
+  writeFileSync(join(dir, pending), readFileSync(join(dir, id + '.json')));
+  assert.equal(run('diff', old.id), 2);
+});
+
+test('overlap stops once the staged draft covers every changed path', t => {
+  const { init, save, git, opts, cwd } = fixture(t);
+  init();
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  const draft = join(cwd, 'draft.txt');
+  writeFileSync(draft, 'staged');
+  git('add', 'draft.txt');
+  const { id } = save();
+  writeFileSync(draft, 'edited');
+  const result = withFault(opts, `
+    const cp = require('node:child_process');
+    const run = cp.execFileSync;
+    let calls = 0;
+    cp.execFileSync = (file, args, options) => {
+      if (args.includes('--name-only') && ++calls > 1) throw new Error('redundant diff');
+      return run(file, args, options);
+    };
+  `, 'diff', id, '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).overlapPaths, ['draft.txt']);
 });

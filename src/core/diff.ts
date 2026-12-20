@@ -23,7 +23,7 @@ function changes(root: string, baseline: string, staged: boolean): Change[] {
 }
 
 export async function compare(cwd: string, id?: string) {
-  const point = await resolveCheckpoint(cwd, id);
+  const point = await resolveCheckpoint(cwd, id, 'compare');
   const delta = diffFromCheckpoint(point);
   return { point, delta, paths: changedPaths(delta) };
 }
@@ -60,6 +60,7 @@ export function overlappingPaths(point: Awaited<ReturnType<typeof resolveCheckpo
         point.head, tree, '--',
       ]);
       for (const path of names.split('\0')) if (changed.has(path)) overlap.add(path);
+      if (overlap.size === changed.size) break;
     }
   }
   return [...overlap].sort();
