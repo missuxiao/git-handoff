@@ -12,7 +12,7 @@ import { save } from '../dist/src/core/checkpoint.js';
 import { backup, vaultHistory, vaultList, verifyVault } from '../dist/src/core/vault.js';
 
 async function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'vault test '));
+  const root = fs.realpathSync(mkdtempSync(join(tmpdir(), 'vault test ')));
   const repo = join(root, 'project');
   const vault = join(root, 'vault');
   mkdirSync(repo);
@@ -276,8 +276,10 @@ test('doctor rejects a late pending file during its final inventory', async t =>
   };
   syncBuiltinESMExports();
   try {
-    assert.throws(() => vaultDoctor(vault), /Preview changed/);
-    assert.ok(scans >= 2);
+    let error;
+    try { vaultDoctor(vault); } catch (e) { error = e; }
+    assert.ok(scans >= 2, 'fault must reach the final listing');
+    assert.match(error?.message ?? '', /Preview changed/);
   } finally {
     fs.readdirSync = original;
     syncBuiltinESMExports();
