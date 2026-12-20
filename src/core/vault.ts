@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gitSource } from './git-source.js';
-import { changed, confirmation, directoryId, fileWatch, gitContext, location } from './places.js';
+import { changed, confirmation, directoryId, fileStamp, fileWatch, gitContext, location } from './places.js';
 import {
   MARKER, MAX_METADATA, portablePath, sha256, validateSnapshot, verifyBlob,
   type Entry, type Snapshot, type Source,
@@ -28,9 +28,9 @@ function vaultPath(value: string, allowNew = false, roots: string[] = []) {
   return { ...place, marked };
 }
 
-function identities(folder: string) {
+function identities(folder: string, names: Iterable<string> = readdirSync(folder)) {
   const ids: string[] = [];
-  for (const name of readdirSync(folder)) {
+  for (const name of names) {
     const match = /^point-([0-9a-f]{24})\.json$/.exec(name);
     if (match) ids.push(match[1]);
   }
@@ -120,8 +120,12 @@ function readBlob(folder: string, entry: Entry, hash: string) {
 
 function catalogue(value: string) {
   const { out } = vaultPath(value);
+  return menu(out, identities(out));
+}
+
+function menu(out: string, ids: string[]) {
   // ID suffixes may collide across repositories. Fall back to the full ID.
-  const ids = identities(out).sort((a, b) => a.slice(8).localeCompare(b.slice(8)));
+  ids.sort((a, b) => a.slice(8).localeCompare(b.slice(8)));
   return ids.map((id, i) => {
     const suffix = id.slice(8);
     let length = 4;
@@ -247,4 +251,85 @@ export function backup(cwd: string, id: string, vault: string, confirm?: string)
   stable();
   return { ...plan, ...checked, dryRun: false as const, storedObjects,
     reusedObjects: plan.uniqueObjects - storedObjects, addedBytes };
+}
+
+// Capture names and metadata, not file contents. Never follow links or open
+// unrecognized files. Recheck after the scan before returning a verdict.
+function inventory(folder: string) {
+  const items = new Map<string, { stamp: string; bytes: number }>();
+  for (const name of readdirSync(folder)) {
+    const stat = lstatSync(join(folder, name), { bigint: true });
+    const stamp = fileStamp(stat);
+    items.set(name, { stamp, bytes: Number(stat.size) });
+  }
+  return items;
+}
+
+export function vaultDoctor(value: string, file?: string) {
+  if (file !== undefined && !portablePath(file)) throw new Error('Unsupported path in snapshot.');
+  const { out, folderId } = vaultPath(value);
+  const directory = fileWatch();
+  directory.watch(out);
+  const start = inventory(out);
+  const referenced = new Set<string>();
+  const failures = new Set<string>();
+  // A hash alone does not prove the length and Git OID claimed by another manifest.
+  const checked = new Map<string, boolean>();
+  let logicalBytes = 0;
+  const points = menu(out, identities(out, start.keys())).map(({ id, shortId }) => {
+    if (directoryId(out) !== folderId) throw new Error(changed);
+    let record;
+    try {
+      record = readManifest(out, id);
+    } catch {
+      return { id, shortId, readable: false as const, ok: false };
+    }
+    const { snapshot, byOid } = record;
+    function scan(entries: Entry[]) {
+      let verified = 0;
+      let status = 'absent';
+      for (const entry of entries) {
+        const hash = byOid.get(entry.blobOid)!;
+        const name = blobName(hash);
+        referenced.add(name);
+        logicalBytes += entry.bytes;
+        const key = [hash, entry.blobOid, entry.bytes].join(':');
+        let valid = checked.get(key);
+        if (valid === undefined) {
+          if (directoryId(out) !== folderId) throw new Error(changed);
+          try {
+            readBlob(out, entry, hash);
+            valid = start.has(name);
+          } catch {
+            valid = false;
+          }
+          checked.set(key, valid);
+          if (!valid) failures.add(name);
+        }
+        if (valid) verified++;
+        if (entry.path === file) status = valid ? 'verified' : 'failed';
+      }
+      return { total: entries.length, verified, ...(file === undefined ? {} : { file: status }) };
+    }
+    const working = scan(snapshot.working);
+    const staged = scan(snapshot.staged);
+    return { id, shortId, readable: true as const, createdAt: snapshot.createdAt, working, staged,
+      ok: working.verified === working.total && staged.verified === staged.total };
+  });
+  if (directoryId(out) !== folderId) throw new Error(changed);
+  checkMarker(out);
+  let unreferenced = 0, unknown = 0, stored = 0;
+  for (const [name, entry] of start) {
+    if (fileStamp(lstatSync(join(out, name), { bigint: true })) !== entry.stamp) throw new Error(changed);
+    if (/^blob-[a-f0-9]{64}\.z$/.test(name)) {
+      if (!referenced.has(name)) unreferenced++;
+    } else if (name !== MARKER && !/^point-[a-f0-9]{24}\.json$/.test(name)) unknown++;
+    stored += entry.bytes;
+  }
+  const names = readdirSync(out);
+  if (names.length !== start.size || names.some(name => !start.has(name))) throw new Error(changed);
+  directory.check();
+  const ok = points.length > 0 && !unknown && !unreferenced && points.every(p => p.ok);
+  return { ok, points, objects: referenced.size, failedObjects: failures.size, unreferenced, unknown,
+    logicalBytes: ok ? logicalBytes : null, storedBytes: ok ? stored : null };
 }

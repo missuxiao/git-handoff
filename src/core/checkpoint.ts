@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeScopes, validStoredScopes } from './scope.js';
 import { git, repository, repositoryWithIndex, untracked } from './git.js';
@@ -102,12 +102,20 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
     };
     verifySnapshot(repo, point);
     const file = join(dir, `${id}.json`);
-    writeNew(file, JSON.stringify(point), true);
+    // A killed writer can leave the lock and a partial pending file. Readers
+    // only see complete JSON. Linking also preserves exclusive creation.
+    const pending = join(dir, id + '.pending');
+    writeNew(pending, JSON.stringify(point), true);
     try {
-      git(repo.root, ['update-ref', '--no-deref', refs + id, point.oid, '']);
-    } catch (error) {
-      unlinkSync(file);
-      throw error;
+      linkSync(pending, file);
+      try {
+        git(repo.root, ['update-ref', '--no-deref', refs + id, point.oid, '']);
+      } catch (error) {
+        unlinkSync(file);
+        throw error;
+      }
+    } finally {
+      unlinkSync(pending);
     }
     return { ...point, shortId: shortId(id, existing) };
   } finally {

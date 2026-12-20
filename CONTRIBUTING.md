@@ -34,12 +34,8 @@ The optional first step skips source archives and excludes generated files local
 - 修错先补回归测试。涉及 Git 写入时，只操作测试自己创建的临时仓库。For fixes, add a regression test first. Confine Git writes in tests to disposable repositories created by those tests.
 - 命令行为改变时，同步更新帮助和[英文](README.md)、[中文](docs/zh-CN.md)、[日文](docs/ja.md)说明。For CLI changes, update the help text and all three language versions of the README.
 
-## 维护边界 · Maintenance boundaries
+## 维护建议 · Design notes
 
-- Git 进程统一由 `src/core/git.ts` 启动。保持工作目录显式、无 shell、隐藏子窗口。路径输出要验证分隔符，扫描不完整时停止。
-- `checkpoint.ts` 的扫描负责核对每条记录与引用。查询单点时只保留编号和选中的记录，全量路径仅在需要时保留。不得因提前找到目标就跳过后面的坏记录。
-- `diff.ts` 的 `compare` 统一计算暂存、工作区和未跟踪路径变化。`check.ts` 只判定规则。静默和只列路径时跳过不展示的历史重叠查询，错误仍走标准错误流。
-- 快照和回执共用文件名冲突规则。新增读写流程时，用临时仓库复现失败，并核对 HEAD、暂存区、工作文件、已有 stash 和未跟踪内容。
-- 资源对照请固定 Git 和 Node 版本、文件数、历史条数与每条路径数。区分 Node 峰值内存、Git 子进程和总耗时。测试静默命令时同时断言退出码、标准输出和标准错误。
+现有实现把 Git 调用、检查点校验和差异计算分别放在 `core/git.ts`、`core/checkpoint.ts` 和 `core/diff.ts`。欢迎提出其他实现。请说明如何保护用户文件和暂存内容，以及在读取不完整时如何避免误报成功。性能改动可附同一工作量下的前后对比。
 
-Keep Git execution in `core/git.ts`, checkpoint validation in the shared scan, and change detection in `core/diff.ts`. Validate the full inventory even for a single ID. Keep output and exit codes in the CLI. Use the same filename collision rules for snapshots and recovery receipts. Measure memory and time separately on matched workloads.
+Git calls, checkpoint validation and comparisons currently live in separate core modules. Alternative designs are welcome. Explain how your change preserves user files and staged content and handles incomplete reads. For performance work, comparisons on the same workload are helpful.

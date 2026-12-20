@@ -1,7 +1,7 @@
 import { gitHistory } from '../core/git-source.js';
 import { audit } from '../core/receipt.js';
 import { files, recover } from '../core/recover.js';
-import { backup, vaultHistory, vaultList, verifyVault } from '../core/vault.js';
+import { backup, vaultHistory, vaultList, vaultDoctor, verifyVault } from '../core/vault.js';
 import { display } from './text.js';
 
 export const rescueOptions = {
@@ -15,12 +15,14 @@ type Options = { [key in keyof typeof rescueOptions]?: key extends 'tree' ? bool
 const usage = 'Invalid backup or recovery options. See handoff --help.';
 const allowed: Record<string, string[]> = {
   backup: ['vault', 'confirm'], verify: ['vault', 'expect'], audit: ['out', 'expect'],
-  list: ['vault'], history: ['vault', 'file'], files: ['vault', 'layer', 'expect'], recover: Object.keys(rescueOptions),
+  doctor: ['vault', 'file'], list: ['vault'], history: ['vault', 'file'], files: ['vault', 'layer', 'expect'], recover: Object.keys(rescueOptions),
 };
 
 export function rescueHelp(zh: boolean) {
   return `  handoff backup <id> --vault <dir>
                          ${zh ? '将两层备份到仓库外，重复内容只存一次' : 'Back up both layers outside Git; reuse identical data'}
+  handoff doctor --vault <dir> [--file <path>]
+                         ${zh ? '脱离 Git 检查全部备份及指定路径' : 'Check all backups offline, optionally tracing one path'}
   handoff list --vault <dir>
   handoff verify <id> --vault <dir> [--expect <sha256>]
                          ${zh ? '列出或校验离线备份' : 'List or verify offline backups'}
@@ -40,7 +42,7 @@ export function rescueHelp(zh: boolean) {
 
 export function runRescue(command: string, id: string | undefined, opts: Options, zh: boolean, json: boolean) {
   const supplied = Object.keys(rescueOptions).filter(k => opts[k as keyof Options] !== undefined);
-  if (!Object.hasOwn(allowed, command) || (command === 'list' && !supplied.length)) {
+  if (!Object.hasOwn(allowed, command) || ((command === 'list' || command === 'doctor') && !supplied.length)) {
     if (supplied.length) throw new Error(usage);
     return false;
   }
@@ -55,7 +57,34 @@ export function runRescue(command: string, id: string | undefined, opts: Options
   const print = (value: unknown) => console.log(JSON.stringify(value));
   const preview = (token: string) => console.log((zh ? '仅预览。核对后在原命令末尾加上：' :
     'Preview only. Check the details, then repeat with: ') + '--confirm ' + token);
-  if (command === 'audit') {
+  if (command === 'doctor') {
+    if (id !== undefined || !vault) throw new Error(usage);
+    const report = vaultDoctor(vault, file);
+    if (!report.ok) process.exitCode = 2;
+    if (json) print(report);
+    else {
+      console.log(zh ? '离线校验：' : 'Offline check:', report.ok ? (zh ? '通过' : 'OK') : (zh ? '未通过' : 'NOT OK'));
+      if (!report.points.length) console.log(zh ? '没有备份清单。' : 'No backup manifests found.');
+      for (const p of report.points) {
+        if (!p.readable) {
+          console.log(p.shortId, zh ? '清单不可读，无法判断' : 'Unreadable manifest; status unknown');
+          continue;
+        }
+        const layer = (s: typeof p.working) => {
+          const label = !s.file ? '' : !zh ? s.file :
+            s.file === 'verified' ? '该文件通过' : s.file === 'failed' ? '该文件未通过' : '无此文件';
+          return s.verified + '/' + s.total + (label ? ' (' + label + ')' : '');
+        };
+        console.log(p.shortId, p.createdAt, zh ? '工作区已校验' : 'Working verified', layer(p.working),
+          zh ? '暂存区已校验' : 'Staged verified', layer(p.staged));
+      }
+      console.log(zh ? '未通过的对象 / 已引用对象：' : 'Failed / referenced objects:', report.failedObjects, '/', report.objects);
+      if (report.unknown || report.unreferenced) console.log(zh ? '未知条目 / 未找到引用的对象：' :
+        'Unknown entries / objects without known references:', report.unknown, '/', report.unreferenced);
+      if (report.ok) console.log(zh ? '两层累计字节 / 库文件字节：' : 'Logical layer bytes / vault file bytes:',
+        report.logicalBytes, '/', report.storedBytes);
+    }
+  } else if (command === 'audit') {
     if (id !== undefined || !out) throw new Error(usage);
     const result = audit(out, expect);
     if (json) print(result);

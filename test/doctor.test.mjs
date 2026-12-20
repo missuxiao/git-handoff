@@ -345,3 +345,26 @@ test('name-only and quiet skip overlap queries and keep Git subprocesses hidden'
   assert.equal(quiet.status, 0, quiet.stderr);
   assert.equal(quiet.stdout + quiet.stderr, '');
 });
+
+test('abrupt exit halfway through metadata leaves prior checkpoints readable and lock intact', t => {
+  const { init, save, opts, dir, diagnose } = fixture(t);
+  init();
+  const before = save();
+  const r = withFault(opts, `
+    const fs = require('node:fs');
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (fd, data, opts) => {
+      if (typeof data === 'string' && data.startsWith('{"version":')) {
+        write(fd, data.slice(0, 5), opts);
+        process.exit(73);
+      }
+      return write(fd, data, opts);
+    };
+  `, 'save');
+  assert.equal(r.status, 73);
+  assert.equal(existsSync(join(dir, 'save.lock')), true);
+  assert.deepEqual(readdirSync(dir).filter(name => name.endsWith('.json')), [before.id + '.json']);
+  assert.equal(diagnose('save.lock').counts.valid, 1);
+  assert.equal(spawnSync(process.execPath, [cli, 'diff', before.id], opts).status, 0);
+  assert.equal(spawnSync(process.execPath, [cli, 'save'], opts).status, 2);
+});

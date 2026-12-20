@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -189,4 +190,96 @@ test('verify rejects a late edit to an already scanned backup object', async t =
     syncBuiltinESMExports();
   }
   assert.throws(() => verifyVault(vault, id));
+});
+
+test('offline doctor traces shared damage, preserves partial results and never writes', async t => {
+  const {root, repo, vault, id, publish} = await fixture(t);
+  publish();
+  const blob = join(vault, readdirSync(vault).find(n => n.startsWith('blob-')));
+  writeFileSync(join(repo, 'a'), 'new');
+  const next = await save(repo);
+  publish(next.id);
+  const run = (status, ...args) => {
+    const p = spawnSync(process.execPath, [fileURLToPath(new URL('../dist/bin/cli.js', import.meta.url)),
+      'doctor', '--vault', vault, ...args], {cwd: root, encoding:'utf8', env:{...process.env, PATH:''}});
+    assert.equal(p.status, status, p.stderr + p.stdout);
+    assert.ok(!p.stdout.includes(root) && !p.stdout.includes('private-'));
+    return p.stdout;
+  };
+  const report = JSON.parse(run(0, '--json', '--file', 'a'));
+  assert.equal(report.ok, true);
+  assert.equal(report.objects, 2);
+  assert.equal(report.logicalBytes, 7 * 128 * 1024 + 3);
+  const bytes = () => new Map(readdirSync(vault).map(n => [n, readFileSync(join(vault,n))]));
+  assert.equal(report.storedBytes, [...bytes().values()].reduce((sum,b) => sum + b.length,0));
+  assert.match(run(0, '--lang', 'zh'), /校验/);
+  writeFileSync(blob, 'bad');
+  const before = bytes();
+  const broken = JSON.parse(run(2, '--json', '--file', 'a'));
+  assert.equal(broken.ok, false);
+  assert.equal(broken.failedObjects, 1);
+  assert.equal(broken.storedBytes, null);
+  const partial = broken.points.find(p => p.id === next.id);
+  assert.deepEqual(partial.working, {total:2, verified:1, file:'verified'});
+  assert.deepEqual(partial.staged, {total:2, verified:0, file:'failed'});
+  assert.equal(broken.points.find(p => p.id === id).working.verified, 0);
+  assert.deepEqual(bytes(), before);
+  writeFileSync(join(vault, 'point-' + id + '.json'), '{}');
+  const mixed = JSON.parse(run(2, '--json', '--file', 'missing'));
+  assert.equal(mixed.points.find(p => p.id === id).readable, false);
+  assert.equal(mixed.points.find(p => p.id === next.id).working.file, 'absent');
+  for (const args of [['--file','../escape'],['--confirm','x'],['--vault',vault],['--file','a','--file','b']])
+    assert.equal(run(2,...args),'');
+});
+
+test('offline doctor never reports an empty or orphan-only vault as healthy', async t => {
+  const {vault,id,publish} = await fixture(t);
+  publish();
+  const { vaultDoctor } = await import('../dist/src/core/vault.js');
+  rmSync(join(vault, 'point-' + id + '.json'));
+  assert.equal(vaultDoctor(vault).ok, false);
+  assert.equal(vaultDoctor(vault).unreferenced, 1);
+  rmSync(join(vault, readdirSync(vault).find(n => n.startsWith('blob-'))));
+  assert.equal(vaultDoctor(vault).ok, false);
+  writeFileSync(join(vault, '.pending-' + 'a'.repeat(32)), 'pending');
+  assert.equal(vaultDoctor(vault).unknown, 1);
+});
+
+test('offline doctor never trusts a cached content hash for another Git OID', async t => {
+  const { vault, id, publish } = await fixture(t);
+  publish();
+  const { vaultDoctor } = await import('../dist/src/core/vault.js');
+  const path = join(vault, 'point-' + id + '.json');
+  const record = JSON.parse(readFileSync(path, 'utf8'));
+  const entry = record.snapshot.working[1];
+  entry.blobOid = '0'.repeat(entry.blobOid.length);
+  record.hashes.push(record.hashes[0]);
+  const {version, snapshot, hashes} = record;
+  record.sha256 = createHash('sha256').update(JSON.stringify({version, snapshot, hashes})).digest('hex');
+  writeFileSync(path, JSON.stringify(record));
+  const report = vaultDoctor(vault, 'b');
+  assert.equal(report.ok, false);
+  assert.equal(report.points[0].working.file, 'failed');
+  assert.equal(report.points[0].staged.file, 'verified');
+});
+
+test('doctor rejects a late pending file during its final inventory', async t => {
+  const { vault, publish } = await fixture(t);
+  publish();
+  const { vaultDoctor } = await import('../dist/src/core/vault.js');
+  const original = fs.readdirSync;
+  let scans = 0;
+  fs.readdirSync = (path, ...args) => {
+    const result = original(path, ...args);
+    if (path === vault && ++scans === 2) writeFileSync(join(vault, '.pending-' + 'a'.repeat(32)), 'pending');
+    return result;
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => vaultDoctor(vault), /Preview changed/);
+    assert.ok(scans >= 2);
+  } finally {
+    fs.readdirSync = original;
+    syncBuiltinESMExports();
+  }
 });
