@@ -675,3 +675,15 @@ test('current hides old HEAD on the same branch without losing historical IDs', 
   assert.deepEqual(ok('list', '--current'), []);
   assert.equal(ok('list', '--search=old')[0].shortId, point.shortId);
 });
+
+test('help names both commands that return exit 1 for review', t => {
+  const { cwd, env } = fixture(t);
+  const options = { cwd, env, encoding: 'utf8', windowsHide: true };
+  const result = spawnSync(process.execPath, [cli, 'coverage', '--json'], options);
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).points, []);
+  for (const lang of ['en', 'zh']) {
+    const help = execFileSync(process.execPath, [cli, '--help', '--lang', lang], options);
+    assert.match(help, /1 [^\n]*check[^\n]*coverage[^\n]*2 /);
+  }
+});

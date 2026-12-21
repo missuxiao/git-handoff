@@ -40,7 +40,7 @@ ${rescueHelp(zh)}
   handoff doctor         ${zh ? '只读自检' : 'Diagnose repository and checkpoints'}
 
 --json  ${zh ? '机器可读输出' : 'Machine-readable output'}
-${zh ? '退出码: 0 成功 · 1 需复核 · 2 错误' : 'Exit: 0 OK · 1 check: review changes · 2 error'}
+${zh ? '退出码: 0 成功 · 1 需复核（check 或 coverage） · 2 错误' : 'Exit: 0 OK · 1 review needed (check or coverage) · 2 error'}
 ${zh ? '别名' : 'Aliases'}: git handoff, git-handoff
 ${zh ? '未跟踪文件只记录路径，不备份内容。' : 'Untracked: names only, not contents.'}`;
 }
