@@ -572,6 +572,9 @@ test('an unreadable ref inventory and failed cleanup still report an uncertain s
 test('quiet comparison batches exact branch and paths into ten Git calls', t => {
   const { init, save, cwd, opts, git } = fixture(t);
   init();
+  writeFileSync(join(cwd, 'tracked'), 'base');
+  git('add', 'tracked');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'tracked');
   const old = save();
   git('tag', 'main');
   for (const path of ['H draft', 'Qhint', 'a b']) writeFileSync(join(cwd, path), 'x');
