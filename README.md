@@ -28,10 +28,10 @@ The button changed. So why is there a new GitHub Actions workflow?
 
 ## Install or upgrade with npm
 
-With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.10.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10). Run this in the download directory:
+With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.11.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11). Run this in the download directory:
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.10.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ Saving stops if the checkout points to a different Git directory or HEAD does no
 
 ## Try the demo
 
-Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.10.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
+Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.11.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
 
 ```sh
 npm ci
@@ -107,6 +107,8 @@ Saving requires hard links in the Git metadata directory. A stopped save can lea
 
 Save requests disk flushes for new Git objects and references, without changing your settings. On Linux it also syncs the publication directories. If a final sync fails, run `handoff doctor` and `handoff list` before retrying. The checkpoint may already exist. This does not guarantee survival of a power loss.
 
+On local filesystems that support OS locks, save uses a short-lived worker with built-in SQLite when available on Node 22.13+ (23.4+ for Node 23). The empty `save.guard` file stays in place. The next save can reclaim an interrupted read phase only with matching ownership evidence and a valid inventory. Older runtimes or builds without SQLite use exclusive file creation. If blocked, stop writers, preserve the files and run `handoff doctor`. Never delete a lock based on its age or PID alone.
+
 Pause edits and staging during checks. If Git warns while scanning untracked files or an index change is detected during comparison, `check` exits with 2. Resolve the warning or wait for writes to finish before retrying. Checkpoint records with invalid UTF-8 are rejected. `audit` rejects sibling names that collide after normalization.
 
 `handoff check [id]` requests review for out-of-scope changes, more than 20 distinct changed paths or changes to root `.github/workflows/`, any `.env` or `.env.*` except `.env.example`, or any `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. Staged, working and untracked name changes count once per path; renames count both names. It never blocks commits. Existing untracked `.env` content edits and ignored untracked files are invisible.
@@ -146,7 +148,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a locally built tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.10.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.11.tgz" -- handoff welcome
 ```
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.

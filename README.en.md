@@ -2,7 +2,7 @@
 
 [English documentation](README.md) · [简体中文](docs/zh-CN.md) · [日本語](docs/ja.md)
 
-Download `git-handoff-0.2.0-alpha.10.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.10.tgz` and check `handoff --version`.
+Download `git-handoff-0.2.0-alpha.11.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz` and check `handoff --version`.
 
 The [list filters](README.md#finding-a-checkpoint) are new in `0.2.0-alpha.2` and are not in the npm build `0.2.0-alpha.1`. In `handoff list --current --search <literal> --limit N`, results are filtered by current worktree, branch, HEAD and case-sensitive label substring before the limit applies. `list --vault` rejects all three options.
 
@@ -23,5 +23,7 @@ Run `handoff coverage --vault "$HOME/handoff-vault"` to verify both layers of ea
 Saving requires hard links in the Git metadata directory. A stopped save can leave a lock or pending file. Stop other writers and run `handoff doctor` before taking action. A crash between metadata and reference publication can still leave an incomplete pair. If a single complete record is still linked to its pending file under a save lock and lacks its ref, you can still run `diff` or `check` with the full 24-digit ID of an earlier valid checkpoint. Listing and saving stay blocked.
 
 Save requests disk flushes for new Git objects and references, without changing your settings. On Linux it also syncs the publication directories. If a final sync fails, run `handoff doctor` and `handoff list` before retrying. The checkpoint may already exist. This does not guarantee survival of a power loss.
+
+On local filesystems that support OS locks, save uses a short-lived worker with built-in SQLite when available on Node 22.13+ (23.4+ for Node 23). The empty `save.guard` file stays in place. The next save can reclaim an interrupted read phase only with matching ownership evidence and a valid inventory. Older runtimes or builds without SQLite use exclusive file creation. If blocked, stop writers, preserve the files and run `handoff doctor`. Never delete a lock based on its age or PID alone.
 
 Pause edits and staging during checks. If Git warns while scanning untracked files or an index change is detected during comparison, `check` exits with 2. Resolve the warning or wait for writes to finish before retrying. Checkpoint records with invalid UTF-8 are rejected. `audit` rejects sibling names that collide after normalization.

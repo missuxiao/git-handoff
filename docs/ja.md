@@ -28,10 +28,10 @@ handoff check
 
 ## npm でインストール・更新する
 
-Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10) の **Assets** から `git-handoff-0.2.0-alpha.10.tgz` をダウンロードし、そのディレクトリで実行します。
+Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11) の **Assets** から `git-handoff-0.2.0-alpha.11.tgz` をダウンロードし、そのディレクトリで実行します。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.10.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ handoff welcome --lang en
 
 ## デモを試す
 
-Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10) の **Assets** にある `git-handoff-source-0.2.0-alpha.10.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
+Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11) の **Assets** にある `git-handoff-source-0.2.0-alpha.11.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
 
 ```sh
 npm ci
@@ -142,6 +142,8 @@ handoff check
 
 保存時は設定を変更せず、Git に新しいオブジェクトと参照のディスク同期を要求します。Linux では関連ディレクトリも同期します。最終同期に失敗しても記録が残る場合があります。再試行前に `handoff doctor` と `handoff list` で確認してください。停電時のデータ保全は保証できません。
 
+ローカルのファイルロックに対応する環境では、Node 22.13 以降（Node 23 は 23.4 以降）で保存中に内蔵 SQLite のファイルロックを使います。空の `save.guard` は残ります。読み取り中に中断され、所有情報と記録の整合性を確認できた場合だけ次の保存で引き継ぎます。古い環境や SQLite がない場合は排他的なファイル作成を使います。停止時は書き込みを止め、ファイルを残して `handoff doctor` を実行してください。経過時間や PID だけでロックを削除しないでください。
+
 確認中は編集とステージ操作を止めてください。未追跡ファイルの走査で Git が警告した場合や比較中にインデックスの変更を検出した場合、`check` は 2 を返します。警告の原因を解消し、書き込みが終わってから再試行してください。不正な UTF-8 を含むチェックポイントは読み込めません。`audit` は正規化後に同じ名前になる同階層の項目を拒否します。
 
 `handoff check [id]` は、次のいずれかに当てはまると確認を促します。Git のコミット操作自体を止めることはありません。
@@ -224,7 +226,7 @@ HANDOFF のバナーが出るのはガイドの起動時に一度だけです。
 ローカルでビルドした `.tgz` をグローバルにインストールせずに試すには、ファイルがあるディレクトリで次のコマンドを実行します。ファイル名は手元のものに合わせてください。
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.10.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.11.tgz" -- handoff welcome
 ```
 
 ## スクリプトから使う

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -206,7 +206,7 @@ test('partial checkpoint write leaves earlier saves usable', t => {
     };
   `, 'save');
   assert.equal(r.status, 2);
-  assert.deepEqual(readdirSync(dir), [before.id + '.json']);
+  assert.deepEqual(readdirSync(dir).filter(name => name !== 'save.guard'), [before.id + '.json']);
   assert.equal(diagnose().counts.valid, 1);
   save();
 });
@@ -463,7 +463,7 @@ test('Linux directory flush failure after publication reports uncertainty and ke
     const fs = require('node:fs');
     const sync = fs.fsyncSync;
     fs.fsyncSync = fd => {
-      if (fs.fstatSync(fd).isDirectory()) throw new Error('directory flush failed');
+      if (fs.fstatSync(fd).isDirectory() && fs.readdirSync('.git/git-handoff').some(n => n.endsWith('.json'))) throw new Error('directory flush failed');
       sync(fd);
     };
   `, 'save', '--json');
@@ -485,7 +485,7 @@ for (const failure of ['pending', 'lock']) {
         remove(path);
       };
       fs.fsyncSync = fd => {
-        if ('${failure}' === 'lock' && fs.fstatSync(fd).isDirectory()) throw new Error('flush failed');
+        if ('${failure}' === 'lock' && fs.fstatSync(fd).isDirectory() && fs.readdirSync('.git/git-handoff').some(n => n.endsWith('.json'))) throw new Error('flush failed');
         sync(fd);
       };
     `, 'save', '--json');
@@ -687,4 +687,115 @@ test('split index dependencies are checked again after untracked discovery', t =
     };
   `, 'check', '--quiet');
   assert.equal(result.status, 2);
+});
+
+test('a killed reader under the system lock permits a fresh save without touching the older point', t => {
+  const { init, save, dir, opts, diagnose } = fixture(t);
+  init();
+  const original = save();
+  const dead = withFault(opts, `
+    const cp = require('node:child_process');
+    const run = cp.spawnSync;
+    cp.spawnSync = (cmd, args, options) => {
+      if (args.includes('for-each-ref')) process.exit(73);
+      return run(cmd, args, options);
+    };
+  `, 'save');
+  assert.equal(dead.status, 73);
+  assert.equal(existsSync(join(dir, 'save.lock')), true);
+  if (!existsSync(join(dir, 'save.guard'))) {
+    assert.equal(spawnSync(process.execPath, [cli, 'save'], opts).status, 2);
+    return;
+  }
+  const retry = spawnSync(process.execPath, [cli, 'save', '--json'], opts);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(retry.stderr, '');
+  assert.notEqual(JSON.parse(retry.stdout).id, original.id);
+  assert.equal(diagnose().counts.valid, 2);
+});
+
+test('a nonempty system guard stays untouched and blocks save', t => {
+  const { init, save, dir, opts } = fixture(t);
+  init();
+  save();
+  const file = join(dir, 'save.guard');
+  writeFileSync(file, 'foreign contents');
+  const result = spawnSync(process.execPath, [cli, 'save'], opts);
+  assert.equal(result.status, 2);
+  assert.equal(readFileSync(file, 'utf8'), 'foreign contents');
+});
+
+test('a live writer keeps exclusion even if a new file replaces the guard', async t => {
+  const { init, save, dir, opts, diagnose } = fixture(t);
+  init();
+  save();
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const preload = join(dir, 'pause.cjs');
+  writeFileSync(preload, `
+    const cp = require('node:child_process'), fs = require('node:fs');
+    const spawn = cp.spawnSync;
+    cp.spawnSync = (cmd, args, opts) => {
+      if (args.includes('for-each-ref')) {
+        fs.writeSync(3, 'held');
+        fs.readSync(0, Buffer.alloc(1), 0, 1, null);
+      }
+      return spawn(cmd, args, opts);
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  const child = spawn(process.execPath, ['--require', preload, cli, 'save'], {
+    ...opts, stdio: ['pipe', 'pipe', 'pipe', 'pipe'], windowsHide: true,
+  });
+  const closed = once(child, 'close');
+  try {
+    await once(child.stdio[3], 'data', { signal: AbortSignal.timeout(15000) });
+    const retry = () => spawnSync(process.execPath, [cli, 'save'], opts).status;
+    assert.equal(retry(), 2);
+    const guard = join(dir, 'save.guard');
+    if (existsSync(guard)) {
+      try { renameSync(guard, guard + '.moved'); }
+      catch (e) { if (!['EPERM','EBUSY','EACCES'].includes(e.code)) throw e; }
+      assert.equal(retry(), 2);
+    }
+    assert.equal(readFileSync(join(dir, 'save.lock'), 'utf8'), String(child.pid));
+    child.stdin.end('x');
+    assert.equal((await closed)[0], 0);
+    assert.equal(diagnose().counts.valid, 2);
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    await closed;
+  }
+});
+
+test('reading marker cleanup failure keeps the save lock detectable', t => {
+  const { init, opts, diagnose, dir, save } = fixture(t);
+  init();
+  save();
+  if (!existsSync(join(dir, 'save.guard'))) return;
+  const r = withFault(opts, `
+    const fs = require('node:fs'), remove = fs.unlinkSync;
+    fs.unlinkSync = path => {
+      if (path.includes('save.reading')) throw new Error('busy');
+      return remove(path);
+    };
+  `, 'save');
+  assert.equal(r.status, 2);
+  assert.equal(diagnose('save.lock').counts.valid, 1);
+});
+
+test('a runtime without SQLite uses exclusive creation and never reclaims old locks', t => {
+  const { init, opts, dir } = fixture(t);
+  init();
+  const run = () => spawnSync(process.execPath, [cli, 'save', '--json'], {
+    ...opts, env: { ...opts.env, NODE_OPTIONS: '--no-experimental-sqlite' },
+  });
+  if (!process.allowedNodeEnvironmentFlags.has('--no-experimental-sqlite')) return;
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(existsSync(join(dir, 'save.guard')), false);
+  const lock = join(dir, 'save.lock');
+  writeFileSync(lock, '123');
+  assert.equal(run().status, 2);
+  assert.equal(readFileSync(lock, 'utf8'), '123');
 });

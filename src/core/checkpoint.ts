@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { normalizeScopes, validStoredScopes } from './scope.js';
+import { lockError, resumeInterruptedRead, withGuard } from './save-lock.js';
 import { git, repository, repositoryWithIndex, untracked } from './git.js';
 
 type Repo = ReturnType<typeof repository>;
@@ -113,20 +114,40 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
   const repo = repository(cwd);
   const dir = storage(repo);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return withGuard(dir, marker => saveLocked(repo, dir, label, scopes, marker));
+}
+
+function saveLocked(repo: Repo, dir: string, label: string, scopes: string[], reading?: string) {
   const lock = join(dir, 'save.lock');
+  let marked = false;
   let mayBePublished = false;
   try {
+    if (reading) resumeInterruptedRead(dir, reading, () => scan(repo, () => {}));
     // Interrupted comparisons need a complete lock owner, even after a crash.
     writeNew(lock, String(process.pid));
   } catch {
-    throw new Error('Cannot acquire save.lock. Check directory permissions and other saves.');
+    throw new Error(lockError);
   }
   try {
     // An incomplete old record would make even a new checkpoint unreadable.
     const existing: Pick<Checkpoint, 'id'>[] = [];
-    scan(repo, ({ id }) => existing.push({ id }));
+    const read = <T>(action: () => T) => {
+      if (!reading) return action();
+      linkSync(lock, reading);
+      marked = true;
+      try {
+        return action();
+      } finally {
+        unlinkSync(reading);
+        marked = false;
+        if (process.platform === 'linux') syncDirectory(dir);
+      }
+    };
+    const paths = read(() => {
+      scan(repo, ({ id }) => existing.push({ id }));
+      return untracked(repo.root);
+    });
     const id = prefix(repo) + randomBytes(8).toString('hex');
-    const paths = untracked(repo.root);
     const stash = git(repo.root, ['stash', 'create']).trim();
     // A clean checkout has no stash object; HEAD may itself be a merge.
     let indexOid = repo.head;
@@ -143,7 +164,7 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
       id, label, createdAt: new Date().toISOString(), head: repo.head,
       branch: repo.branch, worktree: repo.root, oid: stash || repo.head, indexOid, untracked: paths,
     };
-    verifySnapshot(repo, point);
+    read(() => verifySnapshot(repo, point));
     const file = join(dir, `${id}.json`);
     // A killed writer can leave the lock and a partial pending file. Readers
     // only see complete JSON. Linking also preserves exclusive creation.
@@ -178,7 +199,7 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
     }
     return { ...point, shortId: shortId(id, existing) };
   } finally {
-    removeMarker(lock, mayBePublished, dir);
+    if (!marked) removeMarker(lock, mayBePublished, dir);
   }
 }
 

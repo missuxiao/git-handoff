@@ -27,10 +27,10 @@ handoff check
 
 ## 用 npm 安装或升级
 
-准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.10.tgz`，在下载目录运行：
+准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.11.tgz`，在下载目录运行：
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.10.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz
 handoff --version
 handoff welcome --lang zh
 ```
@@ -43,7 +43,7 @@ handoff welcome --lang zh
 
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.10.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.11.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
@@ -126,6 +126,8 @@ $ handoff save "修改按钮文案"
 
 保存时会要求 Git 将新对象和引用刷入磁盘，不改用户配置。Linux 上还会同步发布目录。如果最后的同步失败，检查点可能已经存在，请先运行 `handoff doctor` 和 `handoff list` 核对再重试。不能保证真实断电后数据完整。
 
+在支持系统文件锁的本地文件系统上，Node 22.13 起（Node 23 需 23.4 起）若内置 SQLite 可用，保存期间会由临时工作线程持有系统锁，空的 `save.guard` 文件长期保留。仅当上次中断发生在只读阶段、归属证明匹配且清单完整，下次保存才会接手。更早的运行时或缺少 SQLite 时沿用独占创建。若仍被阻止，请暂停其他写入、保留现场，运行 `handoff doctor`。不要凭锁的年龄或进程号直接删除。
+
 检查时请暂停编辑和暂存。扫描未跟踪文件时 Git 发出警告，或比较期间检测到暂存区索引变化，`check` 都会返回 2。处理警告或等写入结束后再试。检查点记录含无效 UTF-8 时会拒绝读取。另存目录中如有名称规范化后冲突的同级项，`audit` 会拒绝通过。
 
 `handoff check` 按路径合并暂存区、工作区及未跟踪名单的增减。同一路径只算一次，重命名算旧、新两条。超出约定范围、超过 20 条，或出现下列路径时提示复核：
@@ -168,7 +170,7 @@ handoff --help
 如果已有本地构建的 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.10.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.11.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 
