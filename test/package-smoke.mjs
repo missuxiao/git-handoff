@@ -1,4 +1,5 @@
 // Run after the build. Exercise the actual tarball, not a link to the source checkout.
+import { contract } from './contract.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -164,6 +165,7 @@ try {
   assert.equal(audit.verified, true);
   assert.equal(audit.id, saved.id);
   assert.equal(audit.sha256, copy.sha256);
+  contract({ repo, saved, delta, report: JSON.parse(review.stdout), vault, out, copy });
   assert.deepEqual(checkout(), before);
   console.log('Offline package smoke passed: handoff, git-handoff, git handoff; summaries, quiet 0/1/2, backup, verify, recover, audit.');
 } finally {

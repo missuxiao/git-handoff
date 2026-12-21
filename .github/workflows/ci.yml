@@ -32,6 +32,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Fetch public upgrade fixtures
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in 10 11; do
+            gh release download "v0.2.0-alpha.$n" --pattern "git-handoff-0.2.0-alpha.$n.tgz" --dir "$RUNNER_TEMP/fixtures"
+          done
+      - name: Verify offline package upgrade
+        run: node test/upgrade.mjs "${{ runner.temp }}/fixtures"
       - run: npm run test:pack
       - run: node scripts/demo.mjs
       - run: node scripts/rescue-demo.mjs
