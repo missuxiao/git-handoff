@@ -1,9 +1,22 @@
-import { closeSync, lstatSync, openSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { type BigIntStats, closeSync, lstatSync, openSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { isBuiltin } from 'node:module';
 
 export const lockError = 'Cannot acquire save.lock. Check directory permissions and other saves.';
+
+function usesLegacyLock() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  return !isBuiltin('node:sqlite') || major === 22 && minor < 13 || major === 23 && minor < 4;
+}
+
+// Shared read-only check. Never open the guard or probe the OS lock in doctor.
+export function guardIssue(dir: string, stat: BigIntStats | undefined) {
+  // The fallback never creates the guard and inspects it only if present.
+  if (!stat && usesLegacyLock()) return;
+  if (stat && (!stat.isFile() || stat.nlink !== 1n || stat.size !== 0n)) return 'INVALID_GUARD';
+  if (readdirSync(dir).some(name => name.startsWith('save.guard-'))) return 'GUARD_SIDECAR';
+}
 
 // Keep a stable, empty file for SQLite's OS byte-range locks. Never replace
 // it or open an existing database, journal or link as a guard.
@@ -17,8 +30,7 @@ function guardFile(dir: string, create: boolean) {
     }
   }
   const s = lstatSync(file, { bigint: true });
-  if (!s.isFile() || s.nlink !== 1n || s.size !== 0n ||
-      readdirSync(dir).some(n => n.startsWith('save.guard-'))) throw new Error(lockError);
+  if (guardIssue(dir, s)) throw new Error(lockError);
   // A different inode has a different OS lock. Never use the old inode's
   // recovery proof, even if the replacement has the same name and size.
   const marker = s.ino ? join(dir, `save.reading-${s.dev}-${s.ino}`) : undefined;
@@ -28,8 +40,7 @@ function guardFile(dir: string, create: boolean) {
 // Scope experimental SQLite warnings to the short-lived lock worker. No
 // database rows, lock server, polling or process-wide warning overrides.
 export async function withGuard<T>(dir: string, work: (marker?: string) => T): Promise<T> {
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (!isBuiltin('node:sqlite') || major === 22 && minor < 13 || major === 23 && minor < 4) {
+  if (usesLegacyLock()) {
     if (lstatSync(join(dir, 'save.guard'), { throwIfNoEntry: false })) guardFile(dir, false);
     return work();
   }

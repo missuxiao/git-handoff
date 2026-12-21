@@ -1,6 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { inspectCheckpoints } from './checkpoint.js';
+import { guardIssue } from './save-lock.js';
 import { repository } from './git.js';
 
 type Counts = ReturnType<typeof inspectCheckpoints>['counts'];
@@ -11,7 +12,22 @@ function lockState(gitDir: string) {
   const storage = lstatSync(dir, { throwIfNoEntry: false });
   if (storage && !storage.isDirectory()) throw new Error('Invalid storage directory.');
   const lock = storage && lstatSync(join(dir, 'save.lock'), { throwIfNoEntry: false, bigint: true });
-  return lock ? `${lock.dev}:${lock.ino}:${lock.ctimeNs}` : undefined;
+  const guard = storage && lstatSync(join(dir, 'save.guard'), { throwIfNoEntry: false, bigint: true });
+  const issue = storage && guardIssue(dir, guard);
+  const identity = (s: typeof lock) => s ? [s.dev, s.ino, s.ctimeNs].join(':') : '';
+  return { locked: !!lock, issue, fingerprint: [identity(lock), identity(guard), issue].join('|') };
+}
+
+function describeLock({ locked, issue }: ReturnType<typeof lockState>): Check {
+  const name = 'save.lock';
+  if (issue) {
+    return { name, ok: false, reason: issue, message: issue === 'INVALID_GUARD'
+      ? 'save.guard 类型、链接数或大小异常。请暂停写入并保留现场。 / Invalid save.guard type, link count or size. Pause writes and preserve the files.'
+      : '检测到 save.guard 附属文件。请暂停写入并保留现场。 / Found a save.guard sidecar. Pause writes and preserve the files.' };
+  }
+  return { name, ok: !locked, message: locked
+    ? '检测到保存锁，请等待保存结束并重新检查 / Wait for saves to finish. Check for an interrupted save if the lock persists.'
+    : '未检测到保存锁文件 / No save.lock file detected.' };
 }
 
 function describe(counts: Counts): Check {
@@ -41,16 +57,24 @@ export async function doctor(cwd: string): Promise<{ ok: boolean; checks: Check[
 
   try {
     const before = lockState(repo.gitDir);
-    const lock: Check = { name: 'save.lock', ok: !before, message: before
-      ? '检测到保存锁，请等待保存结束并重新检查 / Wait for saves to finish. Check for an interrupted save if the lock persists.'
-      : '无保存锁 / No save lock.' };
+    const lock = describeLock(before);
     checks.push(lock);
     // Two observations can detect a moving target, not prove the absence of writers.
     const first = inspectCheckpoints(repo);
     const second = inspectCheckpoints(repo);
-    const lockChanged = before !== lockState(repo.gitDir);
+    let after: ReturnType<typeof lockState>;
+    try {
+      after = lockState(repo.gitDir);
+    } catch (error) {
+      lock.ok = false;
+      lock.reason = 'INSPECTION_FAILED';
+      lock.message = '无法复核保存锁，请检查存储权限 / Cannot recheck the save lock. Check storage permissions.';
+      throw error;
+    }
+    const lockChanged = before.fingerprint !== after.fingerprint;
     if (lockChanged) {
       lock.ok = false;
+      lock.reason = 'STATE_CHANGED';
       lock.message = '检查期间保存锁已变化，请稍后复查 / Save lock changed during inspection. Retry later.';
     }
     if (lockChanged || first.fingerprint !== second.fingerprint) {

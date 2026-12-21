@@ -124,7 +124,7 @@ test('doctor counts mixed failures once each without changing the checkout or ev
 });
 
 test('doctor does not report zero for a changing or incomplete inventory', t => {
-  const { init, cwd, opts, save } = fixture(t);
+  const { init, cwd, opts, save, dir } = fixture(t);
   init();
   save();
   // Inject a deterministic change at the Git boundary in the test subprocess only.
@@ -135,7 +135,9 @@ test('doctor does not report zero for a changing or incomplete inventory', t => 
     cp.spawnSync = (command, args, options) => {
       const result = original(command, args, options);
       if (command === 'git' && args.includes('for-each-ref')) {
-        if (process.env.TEST_INSPECTION === 'change') {
+        if (process.env.TEST_INSPECTION === 'guard') {
+          require('node:fs').writeFileSync('.git/git-handoff/save.guard', 'private-broken');
+        } else if (process.env.TEST_INSPECTION === 'change') {
           require('node:fs').writeFileSync('.git/git-handoff/save.lock', 'private-lock');
         } else {
           result.stderr = Buffer.from('private-warning');
@@ -145,14 +147,15 @@ test('doctor does not report zero for a changing or incomplete inventory', t => 
     };
     require('node:module').syncBuiltinESMExports();
   `);
-  for (const [mode, reason] of [['warning', 'INSPECTION_FAILED'], ['change', 'STATE_CHANGED']]) {
+  for (const [mode, reason] of [['warning', 'INSPECTION_FAILED'], ['change', 'STATE_CHANGED'], ['guard', 'STATE_CHANGED']]) {
     const r = spawnSync(process.execPath, ['--require', preload, cli, 'doctor', '--json'], {
       ...opts, env: { ...opts.env, TEST_INSPECTION: mode },
     });
     assert.equal(r.status, 2, r.stderr + r.stdout);
     assert.doesNotMatch(r.stdout + r.stderr, /private-/);
     const { checks } = JSON.parse(r.stdout);
-    if (mode === 'change') assert.equal(checks.find(c => c.name === 'save.lock').ok, false);
+    if (mode === 'change') unlinkSync(join(dir, 'save.lock'));
+    if (mode !== 'warning') assert.equal(checks.find(c => c.name === 'save.lock').ok, false);
     const check = checks.find(c => c.name === 'checkpoints');
     assert.equal(check.reason, reason);
     assert.equal(check.counts, undefined);
@@ -714,6 +717,51 @@ test('a killed reader under the system lock permits a fresh save without touchin
   assert.equal(diagnose().counts.valid, 2);
 });
 
+test('doctor examines guard metadata without acquiring the lock or disturbing records', t => {
+  const { init, save, diagnose, dir, opts, git } = fixture(t);
+  init();
+  save();
+  const guard = join(dir, 'save.guard');
+  const usesGuard = existsSync(guard);
+  const journal = guard + '-journal';
+  const link = join(dir, 'private-link');
+  const refs = git('show-ref');
+  const snapshot = () => readdirSync(dir).map(name => [name, readFileSync(join(dir, name))]);
+  function blocked(reason) {
+    const before = snapshot();
+    const r = spawnSync(process.execPath, [cli, 'doctor', '--json'], opts);
+    assert.equal(r.status, 2, r.stdout);
+    const report = JSON.parse(r.stdout);
+    const lock = report.checks.find(c => c.name === 'save.lock');
+    assert.equal(report.ok, false);
+    assert.equal(lock.ok, false);
+    assert.equal(lock.reason, reason);
+    assert.match(lock.message, /save\.guard/);
+    assert.doesNotMatch(r.stdout + r.stderr, /private-|handoff doctor /);
+    assert.equal(report.checks.find(c => c.name === 'checkpoints').counts.valid, 1);
+    assert.deepEqual(snapshot(), before);
+    assert.equal(git('show-ref'), refs);
+  }
+  writeFileSync(guard, 'private-broken');
+  blocked('INVALID_GUARD');
+  writeFileSync(guard, '');
+  diagnose();
+  linkSync(guard, link);
+  blocked('INVALID_GUARD');
+  unlinkSync(link);
+  writeFileSync(journal, 'private-draft');
+  blocked('GUARD_SIDECAR');
+  assert.equal(spawnSync(process.execPath, [cli, 'save'], opts).status, 2);
+  unlinkSync(guard);
+  if (usesGuard) blocked('GUARD_SIDECAR');
+  else diagnose();
+  unlinkSync(journal);
+  diagnose();
+  assert.equal(existsSync(guard), false);
+  save();
+  assert.equal(diagnose().counts.valid, 2);
+});
+
 test('a nonempty system guard stays untouched and blocks save', t => {
   const { init, save, dir, opts } = fixture(t);
   init();
@@ -792,13 +840,25 @@ test('reading marker cleanup failure keeps the save lock detectable', t => {
 test('a runtime without SQLite uses exclusive creation and never reclaims old locks', t => {
   const { init, opts, dir } = fixture(t);
   init();
-  const run = () => spawnSync(process.execPath, [cli, 'save', '--json'], {
+  const run = (command = 'save') => spawnSync(process.execPath, [cli, command, '--json'], {
     ...opts, env: { ...opts.env, NODE_OPTIONS: '--no-experimental-sqlite' },
   });
   if (!process.allowedNodeEnvironmentFlags.has('--no-experimental-sqlite')) return;
   const first = run();
   assert.equal(first.status, 0, first.stderr);
   assert.equal(existsSync(join(dir, 'save.guard')), false);
+  const journal = join(dir, 'save.guard-journal');
+  writeFileSync(journal, 'private-draft');
+  const report = run('doctor');
+  const saved = run();
+  assert.equal(saved.status, 0);
+  assert.equal(report.status, 0, report.stdout);
+  assert.equal(existsSync(join(dir, 'save.guard')), false);
+  writeFileSync(join(dir, 'save.guard'), '');
+  assert.equal(run('doctor').status, 2);
+  assert.equal(run().status, 2);
+  assert.equal(readFileSync(journal, 'utf8'), 'private-draft');
+  unlinkSync(journal);
   const lock = join(dir, 'save.lock');
   writeFileSync(lock, '123');
   assert.equal(run().status, 2);
