@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 const oidPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -94,7 +94,9 @@ function identity(cwd: string) {
   }
 }
 
-function inspectRepository(cwd: string) {
+type BranchReader = (repo: { root: string; gitDir: string; head: string; branch: string }) => string | undefined;
+
+function inspectRepository(cwd: string, readBranch?: BranchReader, readListing?: () => string | undefined) {
   // Do not inspect one checkout while accidentally writing to another index or ref store.
   if (['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE']
     .some(key => process.env[key] !== undefined)) {
@@ -113,12 +115,14 @@ function inspectRepository(cwd: string) {
     throw new Error('Detached HEAD is not supported. Switch to a branch.');
   }
   // An unborn HEAD can resolve to a tag named HEAD. Require the exact branch.
-  try {
-    if (!branch.startsWith('refs/heads/') || git(root, ['show-ref', '--verify', '--hash', branch], true).trim() !== head) {
-      throw new Error();
+  const mismatch = 'Cannot match branch and HEAD. Check the current branch and its first commit.';
+  if (!branch.startsWith('refs/heads/')) throw new Error(mismatch);
+  if (!readBranch) {
+    try {
+      if (git(root, ['show-ref', '--verify', '--hash', branch], true).trim() !== head) throw new Error();
+    } catch {
+      throw new Error(mismatch);
     }
-  } catch {
-    throw new Error('Cannot match branch and HEAD. Check the current branch and its first commit.');
   }
   if (['MERGE_HEAD', 'REVERT_HEAD', 'CHERRY_PICK_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', 'index.lock']
     .some(name => existsSync(join(gitDir, name)))) {
@@ -127,24 +131,65 @@ function inspectRepository(cwd: string) {
   if (git(root, ['config', '--type=bool', '--default=false', 'core.sparseCheckout']).trim() === 'true') {
     throw new Error('Sparse checkout is not supported.');
   }
-  const listing = git(root, ['ls-files', '--stage', '-v', '-z']);
+  const listing = readListing?.() ?? git(root, ['ls-files', '--stage', '-v', '-z']);
   for (const entry of listing.split('\0')) {
     if (!entry) continue;
     if (entry.startsWith('M ')) throw new Error('Unresolved merge conflict.');
     if (!entry.startsWith('H ')) throw new Error('Unsupported index flags or conflicts.');
     if (entry.startsWith('H 160000 ')) throw new Error('Submodules are not supported.');
   }
-  return { repo: { root, gitDir, head, branch }, listing };
+  const repo = { root, gitDir, head, branch };
+  // Keep the checkpoint inventory after the initial staged scan.
+  if (readBranch && readBranch(repo) !== head) throw new Error(mismatch);
+  return { repo, listing };
 }
 
 export function repository(cwd: string) {
   return inspectRepository(cwd).repo;
 }
 
-export function repositoryWithIndex(cwd: string) {
-  const { repo, listing } = inspectRepository(cwd);
+export function repositoryWithIndex(cwd: string, readBranch?: BranchReader) {
+  return digestIndex(inspectRepository(cwd, readBranch));
+}
+
+function digestIndex({ repo, listing }: ReturnType<typeof inspectRepository>) {
   // Compare staged entries, ignoring index cache and on-disk format rewrites.
   return { ...repo, indexDigest: createHash('sha256').update(listing).digest('hex') };
+}
+
+function indexStamp(dir: string) {
+  try {
+    // A split index also depends on files outside the main index.
+    if (readdirSync(dir).some(name => name.startsWith('sharedindex.'))) return undefined;
+    const s = lstatSync(join(dir, 'index'), { bigint: true, throwIfNoEntry: false });
+    return s?.isFile() && s.ino ? [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join('/') : undefined;
+  } catch {
+    return undefined; // Without a stamp we repeat the full Git index read.
+  }
+}
+
+export function finishComparison(root: string, gitDir: string) {
+  // ls-files may open the index before walking untracked files. Reuse its
+  // staged entries only if the file stayed stable through the final checks.
+  const stamp = indexStamp(gitDir);
+  let combined: string;
+  try {
+    combined = git(root, ['ls-files', '--stage', '-v', '--others', '--exclude-standard', '-z'], true);
+  } catch (error) {
+    if (!(error instanceof Error && error.message === 'Git output exceeds 64 MiB.')) throw error;
+    return { paths: untracked(root), current: repositoryWithIndex(root) };
+  }
+  const paths: string[] = [];
+  const staged: string[] = [];
+  for (const entry of combined.split('\0')) {
+    if (entry.startsWith('? ')) {
+      if (entry.length === 2) throw new Error('Incomplete Git path listing.');
+      paths.push(entry.slice(2));
+    } else if (entry) staged.push(entry);
+  }
+  const result = inspectRepository(root, undefined, () =>
+    stamp && stamp === indexStamp(gitDir) ? (staged.length ? staged.join('\0') + '\0' : '') : undefined);
+  return { paths, current: digestIndex(result) };
 }
 
 export function untracked(cwd: string): string[] {

@@ -2,7 +2,7 @@
 
 [English documentation](README.md) · [简体中文](docs/zh-CN.md) · [日本語](docs/ja.md)
 
-Download `git-handoff-0.2.0-alpha.9.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.9.tgz` and check `handoff --version`.
+Download `git-handoff-0.2.0-alpha.10.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.10.tgz` and check `handoff --version`.
 
 The [list filters](README.md#finding-a-checkpoint) are new in `0.2.0-alpha.2` and are not in the npm build `0.2.0-alpha.1`. In `handoff list --current --search <literal> --limit N`, results are filtered by current worktree, branch, HEAD and case-sensitive label substring before the limit applies. `list --vault` rejects all three options.
 

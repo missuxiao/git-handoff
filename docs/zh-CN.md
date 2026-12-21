@@ -27,10 +27,10 @@ handoff check
 
 ## 用 npm 安装或升级
 
-准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.9.tgz`，在下载目录运行：
+准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.10.tgz`，在下载目录运行：
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.9.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.10.tgz
 handoff --version
 handoff welcome --lang zh
 ```
@@ -43,7 +43,7 @@ handoff welcome --lang zh
 
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.9.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.10)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.10.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
@@ -168,7 +168,7 @@ handoff --help
 如果已有本地构建的 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.9.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.10.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 

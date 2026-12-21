@@ -159,7 +159,7 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
         // discard our metadata when a fresh strict inventory proves absence.
         let present: boolean;
         try {
-          present = references(repo).has(id);
+          present = references(repo).records.has(id);
         } catch {
           mayBePublished = true;
           throw new Error(uncertain);
@@ -209,16 +209,26 @@ function matchesReference(p: Checkpoint, reference: string): boolean {
     (p.oid === p.head ? p.indexOid === p.head : parents === `${p.head} ${p.indexOid}`);
 }
 
-function references(repo: Repo) {
+function references(repo: Repo, includeBranch = false) {
   const records = new Map<string, string>();
+  let branchOid: string | undefined;
   const format = '%(refname)%09%(objectname)%09%(objecttype)%09%(parent)%09%(symref)';
-  const output = git(repo.root, ['for-each-ref', `--format=${format}`, `${refs}${prefix(repo)}*`]);
+  const pattern = refs + prefix(repo);
+  const output = git(repo.root, ['for-each-ref', `--format=${format}`, pattern + '*',
+    ...(includeBranch ? [repo.branch] : [])]);
   for (const line of output.split(/\r?\n/)) {
     if (!line) continue;
     const tab = line.indexOf('\t');
+    const ref = line.slice(0, tab);
+    if (includeBranch && ref === repo.branch) {
+      if (branchOid !== undefined) throw new Error('Duplicate branch entry.');
+      branchOid = line.slice(tab + 1).split('\t', 1)[0];
+      continue;
+    }
+    if (tab < 0 || !ref.startsWith(pattern)) throw new Error('Unexpected Git reference.');
     records.set(line.slice(refs.length, tab), line.slice(tab + 1));
   }
-  return records;
+  return { records, branchOid };
 }
 
 function metadataEntries(dir: string) {
@@ -240,10 +250,10 @@ function linkedPending(dir: string, id: string) {
     record.ino !== 0n && record.ino === pending.ino && record.dev === pending.dev;
 }
 
-function scan(repo: Repo, visit: ((point: Checkpoint) => void) | 'diagnose', comparisonId?: string) {
+function scan(repo: Repo, visit: ((point: Checkpoint) => void) | 'diagnose', comparisonId?: string,
+  records = references(repo).records) {
   const diagnostic = visit === 'diagnose';
   const dir = storage(repo);
-  const records = references(repo);
   const worktreePrefix = prefix(repo);
   const counts = { valid: 0, metadataOnly: 0, refOnly: 0, invalidMetadata: 0, invalidPair: 0 };
   const digest = diagnostic ? createHash('sha256').update(JSON.stringify([...records])) : undefined;
@@ -344,7 +354,12 @@ function selectCheckpoint(cwd: string, id?: string, mode: 'strict' | 'compare' =
   if (key !== undefined && !idPattern.test(key) && !shortPattern.test(key)) {
     throw new Error('Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.');
   }
-  const repo = repositoryWithIndex(cwd);
+  let inventory: Map<string, string> | undefined;
+  const repo = repositoryWithIndex(cwd, mode === 'compare' ? current => {
+    const { records, branchOid } = references(current, true);
+    inventory = records;
+    return branchOid;
+  } : undefined);
   // Validate the entire inventory. Keep only IDs and the current best match.
   // Explicit IDs must be unique across branches before checking availability.
   const all: Pick<Checkpoint, 'id'>[] = [];
@@ -362,7 +377,7 @@ function selectCheckpoint(cwd: string, id?: string, mode: 'strict' | 'compare' =
         ambiguous = false;
       } else if (p.createdAt === point.createdAt) ambiguous = true;
     }
-  }, mode === 'compare' && key && idPattern.test(key) ? key : undefined);
+  }, mode === 'compare' && key && idPattern.test(key) ? key : undefined, inventory);
   if (ambiguous) throw new Error(key === undefined ? 'Ambiguous latest checkpoint. Specify an ID.' :
     'Ambiguous checkpoint ID. Run handoff list for a longer ID.');
   return { repo, all, point };

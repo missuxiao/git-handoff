@@ -568,3 +568,117 @@ test('an unreadable ref inventory and failed cleanup still report an uncertain s
   assert.match(result.stderr, /doctor/);
   assert.equal(diagnose().counts.valid, 1);
 });
+
+test('quiet comparison batches exact branch and paths into ten Git calls', t => {
+  const { init, save, cwd, opts, git } = fixture(t);
+  init();
+  const old = save();
+  git('tag', 'main');
+  for (const path of ['H draft', 'Qhint', 'a b']) writeFileSync(join(cwd, path), 'x');
+  const result = withFault(opts, `
+    const cp = require('node:child_process');
+    let calls = 0;
+    for (const api of ['execFileSync','spawnSync']) {
+      const run = cp[api];
+      cp[api] = (file, args, options) => {
+        if (file === 'git') calls++;
+        return run(file, args, options);
+      };
+    }
+    process.on('exit', () => require('node:fs').writeSync(2, String(calls)));
+  `, 'check', old.id, '--quiet');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '10');
+  const delta = JSON.parse(execFileSync(process.execPath, [cli, 'diff', old.id, '--json'], opts));
+  assert.deepEqual(delta.addedUntracked.sort(), ['H draft', 'Qhint', 'a b']);
+});
+
+test('check rejects an index change during the untracked walk', t => {
+  const { init, save, opts, cwd } = fixture(t);
+  init();
+  save();
+  writeFileSync(join(cwd, 'late'), 'new');
+  const result = withFault(opts, `
+    const cp = require('node:child_process'), spawn = cp.spawnSync;
+    cp.spawnSync = (file, args, options) => {
+      const r = spawn(file, args, options);
+      if (args.includes('--others')) cp.execFileSync('git', ['add', 'late']);
+      return r;
+    };
+  `, 'check', '--quiet');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+});
+
+test('check revalidates references after the first index read', t => {
+  const { init, save, opts, git } = fixture(t);
+  init();
+  const { id, oid } = save();
+  const result = withFault(opts, `
+    const cp = require('node:child_process');
+    const run = cp.execFileSync;
+    cp.execFileSync = (cmd, args, options) => {
+      const result = run(cmd, args, options);
+      if (args.includes('--stage')) run('git', ['update-ref', '-d', 'refs/git-handoff/${id}', '${oid}'], options);
+      return result;
+    };
+  `, 'check', id, '--quiet');
+  assert.equal(git('for-each-ref', 'refs/git-handoff'), '');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+});
+
+test('comparison falls back to separate scans only when combined output exceeds the buffer', t => {
+  const { init, save, opts, cwd } = fixture(t);
+  init();
+  save();
+  writeFileSync(join(cwd, 'visible'), 'new');
+  const r = withFault(opts, `
+    const cp = require('node:child_process'), spawn = cp.spawnSync;
+    cp.spawnSync = (file, args, options) => {
+      if (args.includes('--others') && args.includes('--stage')) {
+        return { error: Object.assign(new Error(), { code: 'ENOBUFS' }) };
+      }
+      return spawn(file, args, options);
+    };
+  `, 'diff', '--json');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).addedUntracked, ['visible']);
+});
+
+test('combined inventory requires the exact branch even with an identical tag', t => {
+  const { init, save, git, opts } = fixture(t);
+  init();
+  save();
+  git('tag', 'main');
+  const result = withFault(opts, `
+    const cp = require('node:child_process'), spawn = cp.spawnSync;
+    cp.spawnSync = (file, args, options) => {
+      const r = spawn(file, args, options);
+      if (args.includes('for-each-ref')) r.stdout = Buffer.from(r.stdout.toString().replace('refs/heads/main', 'refs/heads/main-2'));
+      return r;
+    };
+  `, 'check', '--quiet');
+  assert.equal(result.status, 2);
+});
+
+test('split index dependencies are checked again after untracked discovery', t => {
+  const { init, save, git, opts, cwd } = fixture(t);
+  init();
+  save();
+  writeFileSync(join(cwd, 'shared'), 'stage');
+  git('add', 'shared');
+  git('update-index', '--split-index');
+  const result = withFault(opts, `
+    const cp = require('node:child_process'), spawn = cp.spawnSync, fs = require('node:fs');
+    cp.spawnSync = (file, args, options) => {
+      const r = spawn(file, args, options);
+      if (args.includes('--others')) {
+        for (const n of fs.readdirSync('.git')) if (n.startsWith('sharedindex.')) fs.renameSync('.git/'+n,'.git/old-'+n);
+      }
+      return r;
+    };
+  `, 'check', '--quiet');
+  assert.equal(result.status, 2);
+});
