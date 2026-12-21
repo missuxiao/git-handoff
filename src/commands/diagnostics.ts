@@ -1,3 +1,4 @@
+import { lockError } from '../core/save-lock.js';
 import type { doctor } from '../core/doctor.js';
 
 export function diagnostic(check: Awaited<ReturnType<typeof doctor>>['checks'][number], lang: 'zh' | 'en') {
@@ -70,7 +71,6 @@ const translations = new Map([
   ['Repository changed during save. Retry with no concurrent edits.', '保存时仓库发生变化，请暂停编辑后重试。'],
   ['Snapshot parent mismatch. Retry with no concurrent edits.', '快照的父提交不匹配，请暂停编辑后重试。'],
   ['Label must be at most 160 characters without control characters.', '标签最多 160 个字符，不能包含控制字符。'],
-  ['Cannot acquire save.lock. Check directory permissions and other saves.', '无法获取保存锁，请检查目录权限或是否正在保存。'],
   ['Incomplete or invalid checkpoint. Check local metadata, repository location and refs/git-handoff/.', '检查点不完整或无效，请检查本地元数据、仓库位置和 refs/git-handoff/。'],
   ['Missing checkpoint metadata. Inspect local checkpoint storage.', '缺少检查点元数据，请检查本地存储。'],
   ['Invalid checkpoint ID. Use a 4–16 digit short ID or the full 24 hex digits.', '编号无效，请用 4–16 位短编号或完整的 24 位十六进制编号。'],
@@ -94,6 +94,11 @@ export function errorText(message: string, lang: 'zh' | 'en'): string {
   }
   if (message.startsWith('仅支持预览 / ')) {
     return lang === 'zh' ? '仅支持预览：handoff rollback [id] --dry-run' : message.split(' / ')[1];
+  }
+  if (message === lockError) {
+    return lang === 'zh'
+      ? '无法获取保存锁。请等待其他保存结束，检查目录权限并运行 handoff doctor。请勿手动删除锁文件。'
+      : 'Cannot acquire save.lock. Wait for other saves to finish, check directory permissions and run handoff doctor. Do not delete lock files manually.';
   }
   if (lang === 'en') return message;
   const git = /^Git ([a-z-]+) failed\.$/.exec(message);

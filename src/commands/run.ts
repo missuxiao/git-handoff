@@ -41,6 +41,7 @@ ${rescueHelp(zh)}
 
 --json  ${zh ? '机器可读输出' : 'Machine-readable output'}
 ${zh ? '退出码: 0 成功 · 1 需复核（check 或 coverage） · 2 错误' : 'Exit: 0 OK · 1 review needed (check or coverage) · 2 error'}
+${zh ? '交互引导中按 Ctrl-C 退出时返回 130。' : 'Ctrl-C in the interactive guide exits with 130.'}
 ${zh ? '别名' : 'Aliases'}: git handoff, git-handoff
 ${zh ? '未跟踪文件只记录路径，不备份内容。' : 'Untracked: names only, not contents.'}`;
 }

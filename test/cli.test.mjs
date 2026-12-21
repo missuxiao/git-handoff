@@ -684,6 +684,7 @@ test('help names both commands that return exit 1 for review', t => {
   assert.deepEqual(JSON.parse(result.stdout).points, []);
   for (const lang of ['en', 'zh']) {
     const help = execFileSync(process.execPath, [cli, '--help', '--lang', lang], options);
+    assert.match(help, /Ctrl-C.*130/);
     assert.match(help, /1 [^\n]*check[^\n]*coverage[^\n]*2 /);
   }
 });

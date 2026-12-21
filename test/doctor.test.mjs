@@ -768,8 +768,13 @@ test('a nonempty system guard stays untouched and blocks save', t => {
   save();
   const file = join(dir, 'save.guard');
   writeFileSync(file, 'foreign contents');
-  const result = spawnSync(process.execPath, [cli, 'save'], opts);
-  assert.equal(result.status, 2);
+  for (const lang of ['zh', 'en']) {
+    const result = spawnSync(process.execPath, [cli, 'save', '--lang', lang], opts);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /handoff doctor/);
+    assert.doesNotMatch(result.stderr, /foreign contents/);
+  }
   assert.equal(readFileSync(file, 'utf8'), 'foreign contents');
 });
 
