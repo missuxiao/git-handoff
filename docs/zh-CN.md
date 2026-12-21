@@ -58,6 +58,8 @@ npm run demo
 
 在本开发版源码目录执行过 `npm ci` 后，运行 **`npm run demo:rescue`**。它会备份两个检查点，移走临时项目，模拟找不到 Git，再取回较早的工作区和暂存版本。只有演示里的临时数据会自动确认写入。
 
+<p align="center"><img src="keeper.svg" width="56" height="56" alt=""><br><em>守夜猫 Keeper「你放心去创造，我替你守着来时的路。」</em></p>
+
 ## diff 拿什么做对比？
 
 暂存区和工作文件各自跟交接时的版本比较。上例中，暂存区一直是“Save”。如果把工作文件改回“Save draft”，按钮就会从差异报告里消失。
