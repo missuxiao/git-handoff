@@ -17,4 +17,4 @@
 
 ## 复核
 
-先在仓库根目录运行 npm run typecheck、npm test 和 npm run test:pack。test/contract.mjs 检查代表性的字段、类型和存储版本。把两个 GitHub Release 的原始 tgz 放入同一目录，运行 node test/upgrade.mjs <目录>。测试固定包摘要，在临时仓库从 alpha.10 升到 alpha.11，检查两种检查点和两层导出。再把本次构建打包并独立安装，读取两版检查点、核对旧收据并从两份备份分别导出。新增版本应追加相应的升级用例。涉及命令或数据的变更仍需逐项审阅行为差异。
+先在仓库根目录运行 npm run typecheck、npm test 和 npm run test:pack。test/contract.mjs 检查代表性的字段、类型和存储版本。把两个 GitHub Release 的原始 tgz 放入同一目录，运行 node test/upgrade.mjs <目录>。测试固定包摘要，在临时仓库从 alpha.10 升到 alpha.11，检查两种检查点和两层导出。再把本次构建打包并独立安装，读取两版检查点、核对旧收据并从两份备份分别导出。再用已发布的 alpha.11 回读本次构建生成的 v1 和 v2 检查点，验证范围、备份及收据，并导出两层草稿。反向验证只覆盖约定内的格式，新增版本应追加相应的升级用例。涉及命令或数据的变更仍需逐项审阅行为差异。

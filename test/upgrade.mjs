@@ -58,7 +58,6 @@ function install([version, digest]) {
 }
 const git = (...args) => run(repo, 'git', args);
 let candidate;
-const receipts = [];
 const json = (cwd, ...args) => JSON.parse(candidate
   ? run(cwd, process.execPath, [candidate, ...args, '--json'])
   : run(cwd, 'git', ['handoff', ...args, '--json']));
@@ -76,6 +75,7 @@ function publish(cwd, target, ...args) {
   return result;
 }
 function exportBoth(id, folder, digest, phase) {
+  const receipts = [];
   const source = [id, '--vault', folder, '--expect', digest];
   assert.equal(json(temp, 'verify', ...source).verified, true);
   for (const layer of ['working', 'staged']) {
@@ -85,6 +85,17 @@ function exportBoth(id, folder, digest, phase) {
     assert.equal(read(join(out, 'draft.txt')), layer);
     assert.ok(!existsSync(join(out, 'private.txt')));
     assert.equal(json(temp, 'audit', '--out', out, '--expect', copy.receiptSha256).verified, true);
+  }
+  return receipts;
+}
+function verifyReader(points, receipts) {
+  for (const point of points) {
+    const diff = local('diff', point.id);
+    assert.equal(diff.id, point.id);
+    assert.deepEqual([diff.working, diff.staged], [[], []]);
+  }
+  for (const [out, digest] of receipts) {
+    assert.equal(json(temp, 'audit', '--out', out, '--expect', digest).verified, true);
   }
 }
 try {
@@ -118,26 +129,38 @@ try {
     local('check', point.id);
   }
   run(repo, 'git', ['handoff', 'check', 'not-an-id', '--json'], 2);
-  exportBoth(v2.id, vault, old.sha256, 'old');
+  const oldReceipts = exportBoth(v2.id, vault, old.sha256, 'old');
   const fresh = local('save', 'new', '--scope', 'draft.txt');
   const folder = join(temp, 'new vault');
   const backup = publish(repo, folder, 'backup', fresh.id, '--vault', folder);
-  exportBoth(fresh.id, folder, backup.sha256, 'new');
+  const freshReceipts = exportBoth(fresh.id, folder, backup.sha256, 'new');
   assert.deepEqual(state(), before);
   installCandidate();
-  for (const point of [v1, v2, fresh]) {
-    const diff = local('diff', point.id);
-    assert.equal(diff.id, point.id);
-    assert.deepEqual([diff.working, diff.staged], [[], []]);
-  }
-  for (const [out, digest] of receipts) {
-    assert.equal(json(temp, 'audit', '--out', out, '--expect', digest).verified, true);
-  }
+  verifyReader([v1, v2, fresh], [...oldReceipts, ...freshReceipts]);
   exportBoth(v2.id, vault, old.sha256, 'candidate-old');
   exportBoth(fresh.id, folder, backup.sha256, 'candidate-new');
+
+  // Reverse direction within the frozen formats. The candidate and public
+  // release can share a version string, so switch back to the separate prefix.
+  const plain = local('save', 'candidate');
+  const scoped = local('save', 'candidate scoped', '--scope', 'draft.txt');
+  assert.deepEqual([plain.version, scoped.version], [1, 2]);
+  const currentVault = join(temp, 'candidate vault');
+  const current = publish(repo, currentVault, 'backup', scoped.id, '--vault', currentVault);
+  const currentManifest = join(currentVault, 'point-' + scoped.id + '.json');
+  const savedBytes = read(currentManifest);
+  const candidateReceipts = exportBoth(scoped.id, currentVault, current.sha256, 'candidate-created');
+  assert.deepEqual(state(), before);
+
+  candidate = undefined;
+  assert.equal(git('handoff', '--version').trim(), releases[1][0]);
+  verifyReader([plain, scoped], candidateReceipts);
+  assert.deepEqual(local('check', scoped.id).scopes, ['draft.txt']);
+  exportBoth(scoped.id, currentVault, current.sha256, 'public-reader');
+  assert.equal(read(currentManifest), savedBytes);
   assert.equal(read(manifest), bytes);
   assert.deepEqual(state(), before);
-  console.log('PASS v1/v2, old and new backup, offline staged and working exports, audit, original state');
+  console.log('PASS bidirectional v1/v2, old and new backup, offline staged and working exports, audit, original state');
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 4 });
 }
