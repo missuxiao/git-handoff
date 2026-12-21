@@ -59,7 +59,7 @@ npm run demo
 
 開発版のソースで `npm ci` のあと、**`npm run demo:rescue`** を実行してみてください。2 件のチェックポイントをバックアップし、一時プロジェクトを移動して Git も使えない状態で、以前の作業ファイルとステージの内容を取り出します。自動で書き込みを確定するのはデモ用の一時データだけです。
 
-<p align="center"><img src="keeper-6c7db317b89f1a5a.svg" width="56" height="56" alt=""><br><em>夜の見張り猫 Keeper「安心して作ってね。僕が見守っているよ。」</em></p>
+<p align="center"><img src="keeper.svg" width="56" height="56" alt=""><br><em>夜の見張り猫 Keeper「安心して作ってね。僕が見守っているよ。」</em></p>
 
 ## diff は何と比較するのか
 
