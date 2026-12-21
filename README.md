@@ -28,10 +28,10 @@ The button changed. So why is there a new GitHub Actions workflow?
 
 ## Install or upgrade with npm
 
-With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.8.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.8). Run this in the download directory:
+With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-alpha.9.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9). Run this in the download directory:
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.8.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.9.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ Saving stops if the checkout points to a different Git directory or HEAD does no
 
 ## Try the demo
 
-Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.8.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.8). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
+Use this build’s source directory, or unzip `git-handoff-source-0.2.0-alpha.9.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
 
 ```sh
 npm ci
@@ -146,7 +146,7 @@ The HANDOFF banner appears when the guide starts, not during installation. It ad
 To try a locally built tarball without a global install, run this from its directory (substitute the actual filename):
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.8.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.9.tgz" -- handoff welcome
 ```
 
 `diff [id]` defaults to the newest checkpoint matching this worktree, branch and HEAD. Use a short ID from `list` (usually four hex digits) or the full 24-digit `id` from `list --json`. Ambiguous IDs fail; run `list` again for longer IDs. All commands accept `--json` (includes local paths and labels). Exit 0 includes detected diffs; `check` returns 1 for review, and errors return 2. A rename appears as deletion plus addition. The same path may appear in both comparisons.

@@ -28,10 +28,10 @@ handoff check
 
 ## npm でインストール・更新する
 
-Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.8) の **Assets** から `git-handoff-0.2.0-alpha.8.tgz` をダウンロードし、そのディレクトリで実行します。
+Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9) の **Assets** から `git-handoff-0.2.0-alpha.9.tgz` をダウンロードし、そのディレクトリで実行します。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.8.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.9.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ handoff welcome --lang en
 
 ## デモを試す
 
-Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.8) の **Assets** にある `git-handoff-source-0.2.0-alpha.8.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
+Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.9) の **Assets** にある `git-handoff-source-0.2.0-alpha.9.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
 
 ```sh
 npm ci
@@ -224,7 +224,7 @@ HANDOFF のバナーが出るのはガイドの起動時に一度だけです。
 ローカルでビルドした `.tgz` をグローバルにインストールせずに試すには、ファイルがあるディレクトリで次のコマンドを実行します。ファイル名は手元のものに合わせてください。
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.8.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.9.tgz" -- handoff welcome
 ```
 
 ## スクリプトから使う

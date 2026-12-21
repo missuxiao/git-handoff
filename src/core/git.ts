@@ -66,11 +66,15 @@ function identity(cwd: string) {
   // Git prints paths with LF delimiters, but LF itself is legal in POSIX
   // paths. Only use a complete, unambiguous reply; never trim path bytes.
   try {
-    const output = git(cwd, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--verify', 'HEAD^{commit}'], true);
-    const [root, dir, head, end, extra] = output.split('\n', 5);
+    // Ask Git to warn even if the user suppresses ambiguous-ref warnings.
+    // A detached, ambiguous or unborn HEAD takes the independent queries.
+    const output = git(cwd, ['-c', 'core.warnAmbiguousRefs=true', 'rev-parse', '--show-toplevel',
+      '--absolute-git-dir', 'HEAD^{commit}', '--symbolic-full-name', 'HEAD'], true);
+    const [root, dir, head, branch, end, extra] = output.split('\n', 6);
     if (end === '' && extra === undefined && !/[\r\0]/.test(output) &&
+        branch.startsWith('refs/heads/') && branch !== 'refs/heads/' && branch !== 'refs/heads/HEAD' &&
         localAbsolute(root) && localAbsolute(dir) && oidPattern.test(head) && !/^0+$/.test(head)) {
-      return { root: resolve(root), gitDir: resolve(dir), head };
+      return { root: resolve(root), gitDir: resolve(dir), head, branch };
     }
   } catch {
     // Retry separately for precise diagnostics, including an unborn HEAD.
@@ -96,7 +100,7 @@ function inspectRepository(cwd: string) {
     .some(key => process.env[key] !== undefined)) {
     throw new Error('Custom Git repository or index environment is not supported.');
   }
-  const { root, gitDir, head } = identity(cwd);
+  const { root, gitDir, head, branch: resolvedBranch } = identity(cwd);
   // core.worktree can point into a different repository, even a clone at
   // the very same commit. Do not mix its index with the caller's storage.
   if (root !== resolve(cwd) && privateDir(root) !== gitDir) {
@@ -104,7 +108,7 @@ function inspectRepository(cwd: string) {
   }
   let branch: string;
   try {
-    branch = git(root, ['symbolic-ref', '--quiet', 'HEAD']).replace(/\n$/, '');
+    branch = resolvedBranch ?? git(root, ['symbolic-ref', '--quiet', 'HEAD']).replace(/\n$/, '');
   } catch {
     throw new Error('Detached HEAD is not supported. Switch to a branch.');
   }

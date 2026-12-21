@@ -208,7 +208,7 @@ test('repository batches verified identity at the root, never trusts incomplete 
     };
     cp.spawnSync = (cmd, args, opts) => {
       record(args, opts);
-      if (fault && args.includes('--show-toplevel') && args.includes('--verify')) return fault;
+      if (fault && args.includes('--show-toplevel') && args.includes('--symbolic-full-name')) return fault;
       return spawn(cmd, args, opts);
     };
     syncBuiltinESMExports();
@@ -219,13 +219,17 @@ test('repository batches verified identity at the root, never trusts incomplete 
       return;
     }
     assert.equal(queries().length, 1);
-    assert.ok(queries()[0].args.includes('--verify'));
-    assert.ok(calls.some(c => c.args.includes('symbolic-ref')));
+    assert.ok(queries()[0].args.includes('HEAD^{commit}'));
+    assert.ok(queries()[0].args.includes('--symbolic-full-name'));
+    assert.ok(!calls.some(c => c.args.includes('symbolic-ref')));
+    assert.ok(calls.some(c => c.args.includes('show-ref') && c.args.includes('--verify') && c.args.includes(expected.branch)));
     assert.ok(calls.every(c => c.hidden && !c.shell));
     const reply = (text, stderr = '', status = 0) => ({ status, stdout: Buffer.from(text), stderr: Buffer.from(stderr) });
     const falseHead = 'a'.repeat(64);
-    const valid = [root, expected.gitDir, falseHead, ''].join('\n');
+    const valid = [root, expected.gitDir, falseHead, expected.branch, ''].join('\n');
     for (fault of [
+      reply(valid.replace(expected.branch, 'HEAD')), reply(valid.replace(expected.branch, 'refs/heads/HEAD')),
+      reply(valid.replace(expected.branch, 'refs/tags/HEAD')), reply(valid.replace(expected.branch, 'refs/heads/')),
       ...(process.platform === 'win32' ? [reply(valid.replace(expected.gitDir, '/drive-missing'))] : []),
       reply(valid, 'private warning'), reply(valid, '', 128), reply(valid.slice(0, -1)),
       reply(valid.replace(falseHead, '0'.repeat(64))), reply(valid + 'extra\n'), reply(valid.replace(falseHead, 'a'.repeat(39))),
@@ -256,20 +260,22 @@ test('save and diff re-read the branch even when the commit stays the same', asy
   write('private.txt', 'private');
   const index = git('ls-files', '--stage', '-z');
   const refs = git('for-each-ref', 'refs/git-handoff/');
-  const exec = cp.execFileSync;
+  const spawn = cp.spawnSync;
   let reads = 0;
   try {
-    cp.execFileSync = (cmd, args, opts) => {
-      if (args.includes('symbolic-ref') && ++reads === 2) return Buffer.from('refs/heads/changed\n');
-      return exec(cmd, args, opts);
+    cp.spawnSync = (cmd, args, opts) => {
+      if (args.includes('--show-toplevel') && ++reads === 2) git('symbolic-ref', 'HEAD', 'refs/heads/changed');
+      return spawn(cmd, args, opts);
     };
     syncBuiltinESMExports();
     await assert.rejects(save(cwd), /changed during save/);
+    git('symbolic-ref', 'HEAD', 'refs/heads/main');
     reads = 0;
     await assert.rejects(diff(cwd, point.id), /changed during diff/);
   } finally {
-    cp.execFileSync = exec;
+    cp.spawnSync = spawn;
     syncBuiltinESMExports();
+    git('symbolic-ref', 'HEAD', 'refs/heads/main');
   }
   assert.equal(git('for-each-ref', 'refs/git-handoff/'), refs);
   assert.equal(git('rev-parse', 'HEAD'), point.head);
