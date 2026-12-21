@@ -738,14 +738,19 @@ test('a live writer keeps exclusion even if a new file replaces the guard', asyn
     cp.spawnSync = (cmd, args, opts) => {
       if (args.includes('for-each-ref')) {
         fs.writeSync(3, 'held');
-        fs.readSync(0, Buffer.alloc(1), 0, 1, null);
+        const wait = new Int32Array(new SharedArrayBuffer(4));
+        const deadline = Date.now() + 30000;
+        while (!fs.existsSync('.git/git-handoff/continue-test')) {
+          if (Date.now() > deadline) process.exit(72);
+          Atomics.wait(wait, 0, 0, 20);
+        }
       }
       return spawn(cmd, args, opts);
     };
     require('node:module').syncBuiltinESMExports();
   `);
   const child = spawn(process.execPath, ['--require', preload, cli, 'save'], {
-    ...opts, stdio: ['pipe', 'pipe', 'pipe', 'pipe'], windowsHide: true,
+    ...opts, stdio: ['ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true,
   });
   const closed = once(child, 'close');
   try {
@@ -759,7 +764,7 @@ test('a live writer keeps exclusion even if a new file replaces the guard', asyn
       assert.equal(retry(), 2);
     }
     assert.equal(readFileSync(join(dir, 'save.lock'), 'utf8'), String(child.pid));
-    child.stdin.end('x');
+    writeFileSync(join(dir, 'continue-test'), 'resume');
     assert.equal((await closed)[0], 0);
     assert.equal(diagnose().counts.valid, 2);
   } finally {

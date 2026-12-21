@@ -136,6 +136,9 @@ function saveLocked(repo: Repo, dir: string, label: string, scopes: string[], re
       linkSync(lock, reading);
       marked = true;
       try {
+        // Persist the proof before starting a potentially long read. A cut
+        // here must not leave just the PID file on Linux.
+        if (process.platform === 'linux') syncDirectory(dir);
         return action();
       } finally {
         unlinkSync(reading);
