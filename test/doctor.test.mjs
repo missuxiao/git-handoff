@@ -430,3 +430,141 @@ test('overlap stops once the staged draft covers every changed path', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).overlapPaths, ['draft.txt']);
 });
+
+test('save requests durable objects and references without changing repository config', t => {
+  const { init, git, opts, diagnose } = fixture(t);
+  init();
+  git('config', 'core.fsync', '-all');
+  git('config', 'core.fsyncMethod', 'writeout-only');
+  const result = withFault(opts, `
+    const cp = require('node:child_process');
+    const run = cp.execFileSync;
+    cp.execFileSync = (file, args, options) => {
+      if (args.includes('stash') || args.includes('update-ref')) {
+        if (!args.includes('core.fsync=all') || !args.includes('core.fsyncMethod=fsync')) {
+          throw new Error('missing flush');
+        }
+      }
+      return run(file, args, options);
+    };
+  `, 'save', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git('config', 'core.fsync'), '-all');
+  assert.equal(git('config', 'core.fsyncMethod'), 'writeout-only');
+  assert.equal(diagnose().counts.valid, 1);
+});
+
+test('Linux directory flush failure after publication reports uncertainty and keeps the checkpoint', {
+  skip: process.platform !== 'linux',
+}, t => {
+  const { init, opts, diagnose } = fixture(t);
+  init();
+  const result = withFault(opts, `
+    const fs = require('node:fs');
+    const sync = fs.fsyncSync;
+    fs.fsyncSync = fd => {
+      if (fs.fstatSync(fd).isDirectory()) throw new Error('directory flush failed');
+      sync(fd);
+    };
+  `, 'save', '--json');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /doctor/);
+  assert.equal(diagnose().counts.valid, 1);
+});
+
+for (const failure of ['pending', 'lock']) {
+  test('report an uncertain save if cleanup fails after publication: ' + failure, t => {
+    const { init, opts, diagnose } = fixture(t);
+    init();
+    const result = withFault(opts, `
+      const fs = require('node:fs');
+      const remove = fs.unlinkSync, sync = fs.fsyncSync;
+      fs.unlinkSync = path => {
+        if (path.endsWith('.${failure}')) throw new Error('cleanup failed');
+        remove(path);
+      };
+      fs.fsyncSync = fd => {
+        if ('${failure}' === 'lock' && fs.fstatSync(fd).isDirectory()) throw new Error('flush failed');
+        sync(fd);
+      };
+    `, 'save', '--json');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /doctor/);
+    assert.equal(diagnose(failure === 'lock' ? 'save.lock' : undefined).counts.valid, 1);
+  });
+}
+
+test('flush the lock owner before starting snapshot work', t => {
+  const { init, opts, dir, diagnose } = fixture(t);
+  init();
+  const result = withFault(opts, `
+    const fs = require('node:fs');
+    const write = fs.writeFileSync, sync = fs.fsyncSync;
+    let lock;
+    fs.writeFileSync = (fd, data, ...rest) => {
+      if (data === String(process.pid)) lock = fd;
+      else lock = undefined;
+      return write(fd, data, ...rest);
+    };
+    fs.fsyncSync = fd => {
+      if (fd === lock) throw new Error('lock sync failed');
+      sync(fd);
+    };
+  `, 'save', '--json');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.equal(existsSync(join(dir, 'save.lock')), false);
+  assert.equal(diagnose().counts.valid, 0);
+});
+
+test('an interrupted Git response must not orphan a reference already created', t => {
+  const { init, opts, diagnose, save } = fixture(t);
+  init();
+  const old = save();
+  const result = withFault(opts, `
+    const cp = require('node:child_process');
+    const exec = cp.execFileSync;
+    cp.execFileSync = (file, args, options) => {
+      const output = exec(file, args, options);
+      if (args.includes('update-ref')) throw new Error('lost response');
+      return output;
+    };
+  `, 'save', '--json');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.equal(diagnose().counts.valid, 2);
+  assert.match(result.stderr, /doctor/);
+  assert.equal(spawnSync(process.execPath, [cli, 'diff', old.id], opts).status, 0);
+});
+
+test('an unreadable ref inventory and failed cleanup still report an uncertain save', t => {
+  const { init, opts, diagnose } = fixture(t);
+  init();
+  const result = withFault(opts, `
+    const cp = require('node:child_process'), fs = require('node:fs');
+    const exec = cp.execFileSync, spawn = cp.spawnSync, remove = fs.unlinkSync;
+    let lost = false;
+    cp.execFileSync = (file, args, options) => {
+      const output = exec(file, args, options);
+      if (args.includes('update-ref')) {
+        lost = true;
+        throw new Error('lost response');
+      }
+      return output;
+    };
+    cp.spawnSync = (file, args, options) => {
+      if (lost && args.includes('for-each-ref')) throw new Error('inventory failed');
+      return spawn(file, args, options);
+    };
+    fs.unlinkSync = path => {
+      if (path.endsWith('.pending')) throw new Error('cleanup failed');
+      remove(path);
+    };
+  `, 'save', '--json');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /doctor/);
+  assert.equal(diagnose().counts.valid, 1);
+});

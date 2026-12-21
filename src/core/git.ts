@@ -20,7 +20,10 @@ export function git(cwd: string, args: string[], strict = false): string {
 export function gitBytes(cwd: string, args: string[], input?: Buffer, strict = false): Buffer {
   let output: Buffer;
   try {
-    const argv = ['--no-pager', '--no-replace-objects', '-c', 'color.ui=false', ...args];
+    // Only snapshot writers need to flush newly created objects and refs.
+    const flush = args[0] === 'stash' && args[1] === 'create' || args[0] === 'update-ref';
+    const argv = ['--no-pager', '--no-replace-objects', '-c', 'color.ui=false',
+      ...(flush ? ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'] : []), ...args];
     const options = {
       cwd, input,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' },

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { normalizeScopes, validStoredScopes } from './scope.js';
 import { git, repository, repositoryWithIndex, untracked } from './git.js';
 
@@ -50,19 +50,60 @@ function verifySnapshot(repo: Repo, point: Checkpoint): void {
   git(repo.root, [...diff, '--cached', point.indexOid, '--']);
 }
 
-function writeNew(file: string, data: string, flush: boolean) {
+function writeNew(file: string, data: string) {
   // A failed exclusive open must never remove another save's lock or record.
   const fd = openSync(file, 'wx', 0o600);
   try {
     try {
       writeFileSync(fd, data);
-      if (flush) fsyncSync(fd);
+      fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
   } catch (error) {
     unlinkSync(file);
     throw error;
+  }
+}
+
+function syncDirectory(path: string) {
+  const fd = openSync(path, 'r');
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const uncertain = 'Checkpoint may exist. Cannot confirm disk sync. Run handoff doctor and handoff list before retrying.';
+
+function removeMarker(path: string, mayBePublished: boolean, syncParent?: string) {
+  try {
+    unlinkSync(path);
+    if (mayBePublished && syncParent && process.platform === 'linux') syncDirectory(syncParent);
+  } catch (error) {
+    if (mayBePublished) throw new Error(uncertain);
+    throw error;
+  }
+}
+
+// Git flushes file data before renaming the ref. On Linux also persist the
+// directory entries. Linked worktrees share refs but have private metadata.
+function flushPublication(repo: Repo, dir: string) {
+  try {
+    const common = resolve(repo.root, git(repo.root, ['rev-parse', '--git-common-dir'], true).replace(/\n$/, ''));
+    // Reftable keeps its transaction in a different directory.
+    const tables = join(common, 'reftable');
+    const loose = join(common, 'refs', name);
+    const hasTables = lstatSync(tables, { throwIfNoEntry: false })?.isDirectory();
+    if (hasTables) syncDirectory(tables);
+    if (!hasTables || lstatSync(loose, { throwIfNoEntry: false })) syncDirectory(loose);
+    syncDirectory(join(common, 'refs'));
+    syncDirectory(common);
+    syncDirectory(dir);
+    if (repo.gitDir !== common) syncDirectory(repo.gitDir);
+  } catch {
+    throw new Error(uncertain);
   }
 }
 
@@ -73,8 +114,10 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
   const dir = storage(repo);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = join(dir, 'save.lock');
+  let mayBePublished = false;
   try {
-    writeNew(lock, String(process.pid), false);
+    // Interrupted comparisons need a complete lock owner, even after a crash.
+    writeNew(lock, String(process.pid));
   } catch {
     throw new Error('Cannot acquire save.lock. Check directory permissions and other saves.');
   }
@@ -105,21 +148,37 @@ export async function save(cwd: string, label = '', requestedScopes: string[] = 
     // A killed writer can leave the lock and a partial pending file. Readers
     // only see complete JSON. Linking also preserves exclusive creation.
     const pending = join(dir, id + '.pending');
-    writeNew(pending, JSON.stringify(point), true);
+    writeNew(pending, JSON.stringify(point));
     try {
       linkSync(pending, file);
+      let lostResponse = false;
       try {
         git(repo.root, ['update-ref', '--no-deref', refs + id, point.oid, '']);
       } catch (error) {
-        unlinkSync(file);
-        throw error;
+        // Git can commit the ref before its process exits abnormally. Only
+        // discard our metadata when a fresh strict inventory proves absence.
+        let present: boolean;
+        try {
+          present = references(repo).has(id);
+        } catch {
+          mayBePublished = true;
+          throw new Error(uncertain);
+        }
+        if (!present) {
+          unlinkSync(file);
+          throw error;
+        }
+        lostResponse = true;
       }
+      mayBePublished = true;
+      if (process.platform === 'linux') flushPublication(repo, dir);
+      if (lostResponse) throw new Error(uncertain);
     } finally {
-      unlinkSync(pending);
+      removeMarker(pending, mayBePublished);
     }
     return { ...point, shortId: shortId(id, existing) };
   } finally {
-    unlinkSync(lock);
+    removeMarker(lock, mayBePublished, dir);
   }
 }
 

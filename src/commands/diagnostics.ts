@@ -10,6 +10,7 @@ export function diagnostic(check: Awaited<ReturnType<typeof doctor>>['checks'][n
 }
 
 const translations = new Map([
+  ['Checkpoint may exist. Cannot confirm disk sync. Run handoff doctor and handoff list before retrying.', '检查点可能已经创建，无法确认写盘完成。请先运行 handoff doctor 和 handoff list 核对后再重试。'],
   ['Source integrity check failed.', '来源内容校验失败。'],
   ['Invalid backup or recovery options. See handoff --help.', '备份或另存参数无效，请查看 handoff --help。'],
   ['Expected a 64-digit hexadecimal SHA-256.', 'SHA-256 应为 64 位十六进制字符。'],
