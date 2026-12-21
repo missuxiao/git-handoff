@@ -578,21 +578,24 @@ test('quiet comparison batches exact branch and paths into ten Git calls', t => 
   const old = save();
   git('tag', 'main');
   for (const path of ['H draft', 'Qhint', 'a b']) writeFileSync(join(cwd, path), 'x');
-  const result = withFault(opts, `
+  // Windows temp paths can be 8.3 aliases. Aliases deliberately trigger a
+  // separate checkout identity check; measure the actual repository root.
+  const root = git('rev-parse', '--show-toplevel');
+  const result = withFault({ ...opts, cwd: root }, `
     const cp = require('node:child_process');
-    let calls = 0;
+    const calls = [];
     for (const api of ['execFileSync','spawnSync']) {
       const run = cp[api];
       cp[api] = (file, args, options) => {
-        if (file === 'git') calls++;
+        if (file === 'git') calls.push(args.slice(4).filter(x => /^(rev-parse|config|show-ref|ls-files|diff|for-each-ref|--others|--stage|--absolute-git-dir)$/.test(x)).join(' '));
         return run(file, args, options);
       };
     }
-    process.on('exit', () => require('node:fs').writeSync(2, String(calls)));
+    process.on('exit', () => require('node:fs').writeSync(2, JSON.stringify(calls)));
   `, 'check', old.id, '--quiet');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, '');
-  assert.equal(result.stderr, '10');
+  assert.equal(JSON.parse(result.stderr).length, 10, result.stderr);
   const delta = JSON.parse(execFileSync(process.execPath, [cli, 'diff', old.id, '--json'], opts));
   assert.deepEqual(delta.addedUntracked.sort(), ['H draft', 'Qhint', 'a b']);
 });
