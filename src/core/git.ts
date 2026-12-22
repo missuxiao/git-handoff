@@ -21,7 +21,8 @@ export function gitBytes(cwd: string, args: string[], input?: Buffer, strict = f
   let output: Buffer;
   try {
     // Only snapshot writers need to flush newly created objects and refs.
-    const flush = args[0] === 'stash' && args[1] === 'create' || args[0] === 'update-ref';
+    const snapshot = args[0] === 'stash' && args[1] === 'create';
+    const flush = snapshot || args[0] === 'update-ref';
     const argv = ['--no-pager', '--no-replace-objects', '-c', 'color.ui=false',
       ...(flush ? ['-c', 'core.fsync=all', '-c', 'core.fsyncMethod=fsync'] : []), ...args];
     const options = {
@@ -39,7 +40,17 @@ export function gitBytes(cwd: string, args: string[], input?: Buffer, strict = f
       if (result.status !== 0 || result.stderr.length) throw new Error('Incomplete reference inventory.');
       output = result.stdout;
     } else {
-      output = execFileSync('git', argv, options);
+      try {
+        output = execFileSync('git', argv, options);
+      } catch (error) {
+        // Git for Windows can silently exit 1 after a same-content rewrite.
+        // Only retry snapshot creation: no ref has been published, and the
+        // caller still validates both layers and HEAD before publication.
+        const failure = error as Partial<import('node:child_process').SpawnSyncReturns<Buffer>>;
+        if (!snapshot || args.length !== 2 || failure.status !== 1 || failure.signal !== null ||
+            failure.stdout?.length !== 0 || failure.stderr?.length !== 0) throw error;
+        output = execFileSync('git', argv, options);
+      }
     }
   } catch (error) {
     // stderr can contain paths or even contents. Do not expose it in the CLI.

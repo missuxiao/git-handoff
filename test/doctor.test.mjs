@@ -869,3 +869,44 @@ test('a runtime without SQLite uses exclusive creation and never reclaims old lo
   assert.equal(run().status, 2);
   assert.equal(readFileSync(lock, 'utf8'), '123');
 });
+
+test('stash create retries only a silent exit 1, once and before publication', t => {
+  const { init, opts, diagnose, git, dir } = fixture(t);
+  init();
+  const before = git('rev-parse', 'HEAD');
+  for (const mode of ['persistent', 'stderr', 'stdout', 'other', 'signal', 'switch', 'transient']) {
+    const result = withFault(opts, `
+      const cp = require('node:child_process'), original = cp.execFileSync;
+      let calls = 0;
+      cp.execFileSync = (cmd, args, options) => {
+        if (args.includes('stash') && args.includes('create')) {
+          const mode = '${mode}';
+          require('node:fs').writeFileSync('.git/count', String(++calls));
+          if (mode === 'switch' && calls === 2) original(cmd, ['switch', '-q', '-c', 'other'], options);
+          if (!['transient', 'switch'].includes(mode) || calls === 1) {
+            throw Object.assign(new Error('private error'), {
+              status: mode === 'other' ? 128 : 1, signal: mode === 'signal' ? 'SIGTERM' : null,
+              stderr: Buffer.from(mode === 'stderr' ? 'private error' : ''),
+              stdout: Buffer.from(mode === 'stdout' ? 'partial' : '')
+            });
+          }
+        }
+        return original(cmd, args, options);
+      };
+    `, 'save', '--json');
+    if (mode === 'switch') {
+      assert.match(result.stderr, /Repository changed/);
+      assert.equal(git('branch', '--show-current'), 'other');
+    }
+    const success = mode === 'transient';
+    assert.equal(result.status, success ? 0 : 2, mode);
+    assert.equal(readFileSync(join(opts.cwd, '.git/count'), 'utf8'), success || mode === 'persistent' || mode === 'switch' ? '2' : '1', mode);
+    assert.doesNotMatch(result.stderr, /private error|partial/);
+    if (success) assert.equal(JSON.parse(result.stdout).oid, before.trim());
+    else assert.equal(result.stdout, '');
+    assert.equal(diagnose().counts.valid, success ? 1 : 0);
+    assert.ok(!existsSync(join(dir, 'save.lock')));
+    assert.equal(git('rev-parse', 'HEAD'), before);
+    assert.equal(git('stash', 'list'), '');
+  }
+});
