@@ -13,9 +13,10 @@ function usesLegacyLock() {
 // Shared read-only check. Never open the guard or probe the OS lock in doctor.
 export function guardIssue(dir: string, stat: BigIntStats | undefined) {
   // The fallback never creates the guard and inspects it only if present.
-  if (!stat && usesLegacyLock()) return;
+  if (!stat && usesLegacyLock()) return undefined;
   if (stat && (!stat.isFile() || stat.nlink !== 1n || stat.size !== 0n)) return 'INVALID_GUARD';
   if (readdirSync(dir).some(name => name.startsWith('save.guard-'))) return 'GUARD_SIDECAR';
+  return undefined;
 }
 
 // Keep a stable, empty file for SQLite's OS byte-range locks. Never replace

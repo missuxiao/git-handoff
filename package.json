@@ -23,6 +23,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "lint": "npm run typecheck -- --noUnusedLocals --noUnusedParameters --noFallthroughCasesInSwitch --noImplicitReturns --allowUnreachableCode false --allowUnusedLabels false",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepack": "npm run build",

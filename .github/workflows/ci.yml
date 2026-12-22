@@ -30,7 +30,8 @@ jobs:
           node-version: 22
       - run: npm run setup:local
       - run: npm ci
-      - run: npm run typecheck
+      - name: Typecheck and lint
+        run: npm run lint
       - run: npm test
       - name: Fetch public upgrade fixtures
         shell: bash
