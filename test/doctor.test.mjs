@@ -870,30 +870,34 @@ test('a runtime without SQLite uses exclusive creation and never reclaims old lo
   assert.equal(readFileSync(lock, 'utf8'), '123');
 });
 
+function saveWithSnapshotFault(opts, mode) {
+  return withFault(opts, `
+    const cp = require('node:child_process'), original = cp.execFileSync;
+    let calls = 0;
+    cp.execFileSync = (cmd, args, options) => {
+      if (args.includes('stash') && args.includes('create')) {
+        const mode = '${mode}';
+        require('node:fs').writeFileSync('.git/count', String(++calls));
+        if (mode === 'switch' && calls === 2) original(cmd, ['switch', '-q', '-c', 'other'], options);
+        if (!['transient', 'switch'].includes(mode) || calls === 1) {
+          throw Object.assign(new Error('private error'), {
+            status: mode === 'other' ? 128 : 1, signal: mode === 'signal' ? 'SIGTERM' : null,
+            stderr: Buffer.from(mode === 'stderr' ? 'private error' : ''),
+            stdout: Buffer.from(mode === 'stdout' ? 'partial' : '')
+          });
+        }
+      }
+      return original(cmd, args, options);
+    };
+  `, 'save', '--json');
+}
+
 test('stash create retries only a silent exit 1, once and before publication', t => {
   const { init, opts, diagnose, git, dir } = fixture(t);
   init();
   const before = git('rev-parse', 'HEAD');
   for (const mode of ['persistent', 'stderr', 'stdout', 'other', 'signal', 'switch', 'transient']) {
-    const result = withFault(opts, `
-      const cp = require('node:child_process'), original = cp.execFileSync;
-      let calls = 0;
-      cp.execFileSync = (cmd, args, options) => {
-        if (args.includes('stash') && args.includes('create')) {
-          const mode = '${mode}';
-          require('node:fs').writeFileSync('.git/count', String(++calls));
-          if (mode === 'switch' && calls === 2) original(cmd, ['switch', '-q', '-c', 'other'], options);
-          if (!['transient', 'switch'].includes(mode) || calls === 1) {
-            throw Object.assign(new Error('private error'), {
-              status: mode === 'other' ? 128 : 1, signal: mode === 'signal' ? 'SIGTERM' : null,
-              stderr: Buffer.from(mode === 'stderr' ? 'private error' : ''),
-              stdout: Buffer.from(mode === 'stdout' ? 'partial' : '')
-            });
-          }
-        }
-        return original(cmd, args, options);
-      };
-    `, 'save', '--json');
+    const result = saveWithSnapshotFault(opts, mode);
     if (mode === 'switch') {
       assert.match(result.stderr, /Repository changed/);
       assert.equal(git('branch', '--show-current'), 'other');
@@ -909,4 +913,42 @@ test('stash create retries only a silent exit 1, once and before publication', t
     assert.equal(git('rev-parse', 'HEAD'), before);
     assert.equal(git('stash', 'list'), '');
   }
+});
+
+test('required Git clean filter preserves separate layers and its failure stops publication', t => {
+  const { init, cwd, git, opts, diagnose, dir } = fixture(t);
+  init();
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'core.autocrlf', 'false');
+  git('config', 'filter.handoff.required', 'true');
+  git('config', 'filter.handoff.clean', 'node .git/filter.cjs');
+  git('config', 'filter.handoff.smudge', 'cat');
+  const filter = join(cwd, '.git', 'filter.cjs');
+  writeFileSync(filter, "process.stdout.write(require('node:fs').readFileSync(0, 'utf8').toUpperCase())");
+  writeFileSync(join(cwd, '.gitattributes'), 'draft.txt filter=handoff\n');
+  const file = join(cwd, 'draft.txt');
+  writeFileSync(file, 'base');
+  git('add', '--', '.gitattributes', 'draft.txt');
+  git('commit', '-qm', 'filtered');
+  writeFileSync(file, 'staged');
+  git('add', '--', 'draft.txt');
+  writeFileSync(file, 'working');
+  const state = () => [git('rev-parse', 'HEAD'), git('ls-files', '--stage', '-z'),
+    git('stash', 'list', '--format=%H'), readFileSync(file, 'utf8')];
+  const before = state();
+  const result = saveWithSnapshotFault(opts, 'transient');
+  assert.equal(result.status, 0, result.stderr);
+  const point = JSON.parse(result.stdout);
+  assert.equal(git('show', point.indexOid + ':draft.txt'), 'STAGED');
+  assert.equal(git('show', point.oid + ':draft.txt'), 'WORKING');
+  assert.deepEqual(state(), before);
+  writeFileSync(filter, "console.error('private-filter-error'); process.exit(1)");
+  const failure = spawnSync(process.execPath, [cli, 'save', '--json'], opts);
+  assert.equal(failure.status, 2);
+  assert.equal(failure.stdout, '');
+  assert.doesNotMatch(failure.stderr, /private-filter-error|draft\.txt/);
+  assert.deepEqual(state(), before);
+  assert.ok(!existsSync(join(dir, 'save.lock')));
+  assert.equal(diagnose().counts.valid, 1);
 });
