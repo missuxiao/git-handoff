@@ -26,6 +26,8 @@ Save requests disk flushes for new Git objects and references, without changing 
 
 On local filesystems that support OS locks, save uses a short-lived worker with built-in SQLite when available on Node 22.13+ (23.4+ for Node 23). The empty `save.guard` file stays in place. The next save can reclaim an interrupted read phase only with matching ownership evidence and a valid inventory. Older runtimes or builds without SQLite use exclusive file creation. If blocked, stop writers, preserve the files and run `handoff doctor`. Never delete a lock based on its age or PID alone. `handoff doctor` flags an invalid `save.guard` or `save.guard-*` files that block saving without taking the lock or removing files. A healthy report does not guarantee the next save will succeed.
 
+In interactive terminals, saves lasting over a second show the current step and elapsed time. The bar counts completed steps. Narrow terminals, pipes, CI and `--json` stay quiet.
+
 Pressing Ctrl-C in the interactive guide exits with code 130.
 
 Pause edits and staging during checks. If Git warns while scanning untracked files or an index change is detected during comparison, `check` exits with 2. Resolve the warning or wait for writes to finish before retrying. Checkpoint records with invalid UTF-8 are rejected. `audit` rejects sibling names that collide after normalization.

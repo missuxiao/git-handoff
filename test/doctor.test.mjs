@@ -952,3 +952,39 @@ test('required Git clean filter preserves separate layers and its failure stops 
   assert.ok(!existsSync(join(dir, 'save.lock')));
   assert.equal(diagnose().counts.valid, 1);
 });
+
+test('slow interactive save reports work during blocking Git and clears before returning', t => {
+  const { init, opts, diagnose } = fixture(t);
+  init();
+  const delay = `
+    delete process.env.CI;
+    process.env.TERM = 'xterm';
+    for (const stream of [process.stdin, process.stdout, process.stderr]) {
+      Object.defineProperty(stream, 'isTTY', { value: true });
+    }
+    Object.defineProperty(process.stderr, 'columns', { value: 80 });
+    const cp = require('node:child_process'), run = cp.execFileSync;
+    cp.execFileSync = (cmd, args, options) => {
+      if (args.includes('stash') && args.includes('create')) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1800);
+        if (process.argv.includes('fail')) throw Error('private failure');
+      }
+      return run(cmd, args, options);
+    };
+  `;
+  const ok = withFault(opts, delay, 'save', 'private-label', '--lang', 'en');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stderr, /2\/4.*snapshot.*\ds/);
+  assert.match(ok.stderr, /\r +\r$/);
+  assert.doesNotMatch(ok.stderr, /private-label/);
+  const failed = withFault(opts, delay, 'save', 'fail', '--lang', 'zh');
+  assert.equal(failed.status, 2);
+  assert.match(failed.stderr, /2\/4.*快照/);
+  assert.match(failed.stderr, /\r +\r[^\r]+/);
+  assert.equal(failed.stdout, '');
+  const json = withFault(opts, delay, 'save', '--json');
+  assert.equal(json.status, 0);
+  assert.equal(json.stderr, '');
+  assert.ok(JSON.parse(json.stdout).id);
+  assert.equal(diagnose().counts.valid, 2);
+});

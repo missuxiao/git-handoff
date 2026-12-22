@@ -108,16 +108,16 @@ function flushPublication(repo: Repo, dir: string) {
   }
 }
 
-export async function save(cwd: string, label = '', requestedScopes: string[] = []): Promise<Checkpoint & { shortId: string }> {
+export async function save(cwd: string, label = '', requestedScopes: string[] = [], report?: (stage: number) => void): Promise<Checkpoint & { shortId: string }> {
   const scopes = normalizeScopes(requestedScopes);
   if (!labelPattern.test(label)) throw new Error('Label must be at most 160 characters without control characters.');
   const repo = repository(cwd);
   const dir = storage(repo);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return withGuard(dir, marker => saveLocked(repo, dir, label, scopes, marker));
+  return withGuard(dir, marker => saveLocked(repo, dir, label, scopes, marker, report));
 }
 
-function saveLocked(repo: Repo, dir: string, label: string, scopes: string[], reading?: string) {
+function saveLocked(repo: Repo, dir: string, label: string, scopes: string[], reading?: string, report?: (stage: number) => void) {
   const lock = join(dir, 'save.lock');
   let marked = false;
   let mayBePublished = false;
@@ -151,6 +151,7 @@ function saveLocked(repo: Repo, dir: string, label: string, scopes: string[], re
       return untracked(repo.root);
     });
     const id = prefix(repo) + randomBytes(8).toString('hex');
+    report?.(1);
     const stash = git(repo.root, ['stash', 'create']).trim();
     // A clean checkout has no stash object; HEAD may itself be a merge.
     let indexOid = repo.head;
@@ -167,7 +168,9 @@ function saveLocked(repo: Repo, dir: string, label: string, scopes: string[], re
       id, label, createdAt: new Date().toISOString(), head: repo.head,
       branch: repo.branch, worktree: repo.root, oid: stash || repo.head, indexOid, untracked: paths,
     };
+    report?.(2);
     read(() => verifySnapshot(repo, point));
+    report?.(3);
     const file = join(dir, `${id}.json`);
     // A killed writer can leave the lock and a partial pending file. Readers
     // only see complete JSON. Linking also preserves exclusive creation.

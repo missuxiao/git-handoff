@@ -1,3 +1,4 @@
+import { withProgress } from './progress.js';
 import { readFileSync } from 'node:fs';
 import { rescueHelp, rescueOptions, runRescue } from './rescue.js';
 import { formatCheck } from './check-report.js';
@@ -136,7 +137,11 @@ export async function run(args: string[]) {
       if (values.json) return console.log(JSON.stringify(plan));
       console.log(formatPreview(plan, lang));
     } else if (command === 'save') {
-      const point = await save(cwd, arg, values.scope);
+      const point = values.json ? await save(cwd, arg, values.scope) : await withProgress(
+        zh ? ['检查仓库', '创建快照', '核对内容', '写入记录']
+           : ['Checking', 'Git snapshot', 'Verifying', 'Publishing'],
+        report => save(cwd, arg, values.scope, report)
+      );
       if (values.json) return console.log(JSON.stringify(point));
       console.log(`${zh ? '已保存' : 'Saved'}  ${point.shortId}  ${display(point.label)}`);
       printScopes(point.scopes);
