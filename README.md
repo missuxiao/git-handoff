@@ -59,7 +59,7 @@ A `!` means the path needs review. An `i` marks an earlier edit and won’t fail
 
 From this version’s source tree after `npm ci`, run **`npm run demo:rescue`**. It backs up two checkpoints, moves the temporary project away, hides Git from the demo and retrieves the earlier working and staged versions. Only the demo’s temporary files are auto-confirmed.
 
-<p align="center"><img src="docs/keeper.svg" width="56" height="56" alt=""><br><em>Keeper, the night watch cat. “You create. I’ll keep watch.”</em></p>
+<p align="center"><img src="docs/keeper-6c7db317b89f1a5a.svg" width="56" height="56" alt=""><br><em>Keeper, the night watch cat. “You create. I’ll keep watch.”</em></p>
 
 ## What does diff compare?
 
