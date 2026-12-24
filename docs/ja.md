@@ -8,6 +8,12 @@
 
 <p align="center"><a href="https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1">Beta 1</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
 
+**[インストール用 (.tgz)](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-0.2.0-beta.1.tgz)** · [デモのソース (.zip)](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-source-0.2.0-beta.1.zip) · [チェックサム](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/SHA256SUMS.txt) · [フィードバック](https://github.com/missuxiao/git-handoff/issues/new)
+
+```sh
+npm install -g git-handoff
+```
+
 ![チェックポイントを保存し、ボタンの変更を比較して、範囲外の GitHub Actions ワークフローを確認するデモ。](demo.gif)
 
 ボタンの文言を「Save」に変えてステージしたあと、`button.txt` をもう一度編集して「Save draft」にしました。このまま AI に続きを任せてみます。
@@ -28,15 +34,15 @@ handoff check
 
 ## npm でインストール・更新する
 
-Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1) の **Assets** から `git-handoff-0.2.0-beta.1.tgz` をダウンロードし、そのディレクトリで実行します。
+Git と Node.js 22 以上を用意し、[npm](https://www.npmjs.com/package/git-handoff) から Beta 1 をインストールします。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz
+npm install -g git-handoff
 handoff --version
 handoff welcome --lang en
 ```
 
-`npm install -g git-handoff@0.2.0-alpha.1` で入る版には、下記の一覧の絞り込み機能がありません。`@alpha` は npm のタグを参照するため、GitHub と同じ版とは限りません。インストール後にバージョンを確認してください。
+オフラインで使う場合は、上のチェックサムでファイルを確認し、ダウンロード先で次のコマンドを実行します。 `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz`
 
 現在のディレクトリと作業ツリーが別の Git ディレクトリを指す場合や、HEAD がブランチと一致しない場合は保存を中止します。`verify` と `audit` は最後にファイル情報を再確認しますが、ロックはしません。検証中は書き込みを止めてください。
 
@@ -44,12 +50,14 @@ handoff welcome --lang en
 
 ## デモを試す
 
-Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1) の **Assets** にある `git-handoff-source-0.2.0-beta.1.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
+[デモの ZIP](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-source-0.2.0-beta.1.zip) を展開し、`package.json` があるディレクトリに移動します。デモには一時リポジトリを使います。 Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
 
 ```sh
 npm ci
 npm run demo
 ```
+
+[実際に使った感想をお聞かせください](https://github.com/missuxiao/git-handoff/issues/new)。OS、バージョン、期待した結果、実際の結果、コミット前の判断にどう役立ったかを教えてください。非公開のパスやコード、レポート原文は載せないでください。
 
 デモは一時リポジトリで動きます。ワークフローを検出した `check` が終了コード 1 を返せば想定どおりです。デモ全体は成功すると 0 を返します。
 

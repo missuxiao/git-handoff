@@ -2,9 +2,9 @@
 
 [English documentation](README.md) · [简体中文](docs/zh-CN.md) · [日本語](docs/ja.md)
 
-Download `git-handoff-0.2.0-beta.1.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz` and check `handoff --version`.
+Install Beta 1 with `npm install -g git-handoff` and check `handoff --version`. [Download the offline package](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-0.2.0-beta.1.tgz) · [Checksums](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/SHA256SUMS.txt) · [Try the demo](README.md#try-the-demo) · [Share feedback](https://github.com/missuxiao/git-handoff/issues/new)
 
-The [list filters](README.md#finding-a-checkpoint) are new in `0.2.0-alpha.2` and are not in the npm build `0.2.0-alpha.1`. In `handoff list --current --search <literal> --limit N`, results are filtered by current worktree, branch, HEAD and case-sensitive label substring before the limit applies. `list --vault` rejects all three options.
+In `handoff list --current --search <literal> --limit N`, results are filtered by current worktree, branch, HEAD and case-sensitive label substring before the limit applies. `list --vault` rejects all three options.
 
 Saving stops if the checkout points to a different Git directory or HEAD does not match the current branch. Pause edits during verification: `verify` and `audit` recheck file metadata before reporting success, but cannot lock out concurrent writers.
 

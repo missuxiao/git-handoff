@@ -8,6 +8,12 @@
 
 <p align="center"><a href="https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1">Beta 1</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
 
+**[安装包 (.tgz)](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-0.2.0-beta.1.tgz)** · [演示源码 (.zip)](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-source-0.2.0-beta.1.zip) · [校验值](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/SHA256SUMS.txt) · [反馈](https://github.com/missuxiao/git-handoff/issues/new)
+
+```sh
+npm install -g git-handoff
+```
+
 ![演示：保存交接点，对比按钮改动，发现任务范围外新增的 GitHub Actions 工作流。](demo.gif)
 
 你把按钮文案改成了“Save”，放进暂存区，又在 `button.txt` 里改成了“Save draft”。现在想让 AI 接着改，两份内容都可以留在原处。
@@ -27,15 +33,15 @@ handoff check
 
 ## 用 npm 安装或升级
 
-准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1) 的 **Assets** 下载 `git-handoff-0.2.0-beta.1.tgz`，在下载目录运行：
+准备好 Git 和 Node.js 22+，从 [npm](https://www.npmjs.com/package/git-handoff) 安装 Beta 1。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz
+npm install -g git-handoff
 handoff --version
 handoff welcome --lang zh
 ```
 
-如果改用 `npm install -g git-handoff@0.2.0-alpha.1`，该版不含下文的列表筛选。`@alpha` 跟随 npm 标签，不一定是 GitHub 上的版本，安装后请核对版本号。
+离线安装时，先对照上方校验值核对安装包，再在下载目录运行 `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz`。
 
 如果当前目录和工作区指向不同的 Git 仓库，或 HEAD 和分支不匹配，工具会拒绝保存。校验时请暂停其他写入：`verify` 和 `audit` 会在报告成功前复查文件信息，但不会锁住文件。
 
@@ -43,12 +49,14 @@ handoff welcome --lang zh
 
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1)的 **Assets** 下下载 `git-handoff-source-0.2.0-beta.1.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+解压[演示源码](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-source-0.2.0-beta.1.zip)，进入含 `package.json` 的目录。演示只用临时仓库，不会改你的项目。 如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
 npm run demo
 ```
+
+[分享一次真实交接](https://github.com/missuxiao/git-handoff/issues/new)。请写明系统、版本、预期、实际结果，以及报告有没有改变你提交前的决定。不要贴私人路径、代码或原始报告。
 
 演示会在临时仓库里重现上面的例子。`check` 发现工作流后返回 1，符合预期，整个演示成功时返回 0。
 

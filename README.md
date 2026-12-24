@@ -8,6 +8,12 @@
 
 <p align="center"><a href="https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1">Beta 1</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="LICENSE">MIT</a></p>
 
+**[Install package (.tgz)](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-0.2.0-beta.1.tgz)** · [Demo source (.zip)](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-source-0.2.0-beta.1.zip) · [Checksums](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/SHA256SUMS.txt) · [Feedback](https://github.com/missuxiao/git-handoff/issues/new)
+
+```sh
+npm install -g git-handoff
+```
+
 ![Save a checkpoint, compare the button edit, then review an unexpected GitHub Actions workflow.](docs/demo.gif)
 
 You staged “Save” in `button.txt`, then typed “Save draft” without staging it. Now you want an agent to finish the button. You can leave both versions where they are.
@@ -28,15 +34,15 @@ The button changed. So why is there a new GitHub Actions workflow?
 
 ## Install or upgrade with npm
 
-With Git, Node.js 22+ and npm, download `git-handoff-0.2.0-beta.1.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1). Run this in the download directory:
+Install Beta 1 from [npm](https://www.npmjs.com/package/git-handoff) with Git and Node.js 22+ available.
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz
+npm install -g git-handoff
 handoff --version
 handoff welcome --lang en
 ```
 
-The npm registry build `npm install -g git-handoff@0.2.0-alpha.1` does not include the list filters below. Check the version after installing: `@alpha` follows the npm tag, not GitHub releases.
+For offline installation, verify the downloaded package against the checksums above, then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz`.
 
 Saving stops if the checkout points to a different Git directory or HEAD does not match the current branch. Pause edits during verification: `verify` and `audit` recheck file metadata before reporting success, but cannot lock out concurrent writers.
 
@@ -44,12 +50,14 @@ Saving stops if the checkout points to a different Git directory or HEAD does no
 
 ## Try the demo
 
-Use this build’s source directory, or unzip `git-handoff-source-0.2.0-beta.1.zip` from **Assets** on the [releases page](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1). Open the directory containing `package.json`. You’ll need Git, Node.js 22+ and npm. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
+Unzip the [demo source](https://github.com/missuxiao/git-handoff/releases/download/v0.2.0-beta.1/git-handoff-source-0.2.0-beta.1.zip) and open the folder containing `package.json`. The demo uses a temporary repository. If you cloned the repo, run `npm run setup:local` first to keep build output out of `git status`.
 
 ```sh
 npm ci
 npm run demo
 ```
+
+[Tell us about a real edit](https://github.com/missuxiao/git-handoff/issues/new). What did you expect, what did the report show, and did it change your decision? Include your OS and version. Leave out private paths, code and raw reports.
 
 The demo runs the example in a temporary Git repository. It expects `check` to exit with `1` for the workflow. The demo itself exits with `0` if everything works.
 
