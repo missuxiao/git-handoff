@@ -24,7 +24,11 @@ Saving requires hard links in the Git metadata directory. A stopped save can lea
 
 Save requests disk flushes for new Git objects and references, without changing your settings. On Linux it also syncs the publication directories. If a final sync fails, run `handoff doctor` and `handoff list` before retrying. The checkpoint may already exist. This does not guarantee survival of a power loss.
 
-On local filesystems that support OS locks, save uses a short-lived worker with built-in SQLite when available on Node 22.13+ (23.4+ for Node 23). The empty `save.guard` file stays in place. The next save can reclaim an interrupted read phase only with matching ownership evidence and a valid inventory. Older runtimes or builds without SQLite use exclusive file creation. If blocked, stop writers, preserve the files and run `handoff doctor`. Never delete a lock based on its age or PID alone. `handoff doctor` flags an invalid `save.guard` or `save.guard-*` files that block saving without taking the lock or removing files. A healthy report does not guarantee the next save will succeed.
+On local filesystems that support OS locks, save uses a short-lived worker with built-in SQLite when available on Node 22.13+ (23.4+ for Node 23). The empty `save.guard` file stays in place. The next save can reclaim an interrupted read phase only with matching ownership evidence and a valid inventory. Older runtimes or builds without SQLite use exclusive file creation. If blocked, stop writers, preserve the files and run `handoff doctor`. Never delete a lock based on its age or PID alone.
+
+> The published `0.2.0-alpha.11` package shows no save progress. Its `handoff doctor` command does not check `save.guard`. A nonempty guard still blocks `handoff save`. A build from `main` can show the same version. Check the installation source before relying on these features.
+
+With a `main` build, an invalid `save.guard` or a `save.guard-*` file that blocks saving makes `handoff doctor` exit with code 2. Scripts may previously have seen 0 for the same files. The check leaves the files in place. A healthy report does not guarantee the next save will succeed.
 
 In interactive terminals, saves lasting over a second show the current step and elapsed time. The bar counts completed steps. Narrow terminals, pipes, CI and `--json` stay quiet.
 

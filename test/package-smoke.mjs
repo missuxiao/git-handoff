@@ -1,3 +1,4 @@
+import { slowSave } from './slow-save.mjs';
 // Run after the build. Exercise the actual tarball, not a link to the source checkout.
 import { contract } from './contract.mjs';
 import assert from 'node:assert/strict';
@@ -31,7 +32,7 @@ try {
   const [pack] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', temp));
   const packed = new Set(pack.files.map(file => file.path));
   const core = ['git-source', 'places', 'receipt', 'recover', 'snapshot', 'vault', 'vault-io'];
-  for (const required of ['docs/demo.gif', 'docs/ja.md', 'docs/zh-CN.md', 'dist/src/commands/diagnostics.js',
+  for (const required of ['dist/src/commands/progress-worker.js', 'docs/demo.gif', 'docs/ja.md', 'docs/zh-CN.md', 'dist/src/commands/diagnostics.js',
     'dist/src/commands/rescue.js', ...core.map(name => `dist/src/core/${name}.js`)]) {
     assert.ok(packed.has(required), 'Missing release file: ' + required);
   }
@@ -47,6 +48,17 @@ try {
     }
     if (file.path.endsWith('.md')) {
       const markdown = readFileSync(join(root, file.path), 'utf8');
+      const images = [];
+      for (const [, src] of markdown.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+        if (/^https?:/i.test(src)) continue;
+        const asset = posix.join(posix.dirname(file.path), src.split('#')[0]);
+        images.push(asset);
+        assert.ok(packed.has(asset), 'Missing guide image: ' + asset);
+      }
+      if (['README.md', 'docs/ja.md', 'docs/zh-CN.md'].includes(file.path)) {
+        assert.ok(images.includes('docs/handoff.svg'));
+        assert.ok(images.some(asset => /^docs\/keeper-[a-f0-9]+\.svg$/.test(asset)));
+      }
       for (const [, target] of markdown.matchAll(/\]\(([^\s)]+)\)/g)) {
         if (/^(https?:|mailto:|#)/i.test(target)) continue;
         const relative = posix.join(posix.dirname(file.path), target.split('#')[0]);
@@ -167,6 +179,13 @@ try {
   assert.equal(audit.sha256, copy.sha256);
   contract({ repo, saved, delta, report: JSON.parse(review.stdout), vault, out, copy });
   assert.deepEqual(checkout(), before);
+  // The progress worker loads dynamically. Exercise the installed CLI with a
+  // simulated terminal and a slow snapshot, after the read-only assertions.
+  const installed = join(temp, 'node_modules', 'git-handoff', 'dist', 'bin', 'cli.js');
+  const slow = slowSave(installed, { cwd: repo, env }, ['--lang', 'en']);
+  assert.equal(slow.status, 0, slow.stderr);
+  assert.match(slow.stderr, /2\/4.*snapshot.*\ds/);
+  assert.match(slow.stderr, /\r +\r$/);
   console.log('Offline package smoke passed: handoff, git-handoff, git handoff; summaries, quiet 0/1/2, backup, verify, recover, audit.');
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 });

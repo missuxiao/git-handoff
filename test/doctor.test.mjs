@@ -1,3 +1,4 @@
+import { slowSave } from './slow-save.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -879,7 +880,8 @@ function saveWithSnapshotFault(opts, mode) {
         const mode = '${mode}';
         require('node:fs').writeFileSync('.git/count', String(++calls));
         if (mode === 'switch' && calls === 2) original(cmd, ['switch', '-q', '-c', 'other'], options);
-        if (!['transient', 'switch'].includes(mode) || calls === 1) {
+        if (mode === 'untracked' && calls === 2) require('node:fs').writeFileSync('new.txt', 'new');
+        if (!['transient', 'switch', 'untracked'].includes(mode) || calls === 1) {
           throw Object.assign(new Error('private error'), {
             status: mode === 'other' ? 128 : 1, signal: mode === 'signal' ? 'SIGTERM' : null,
             stderr: Buffer.from(mode === 'stderr' ? 'private error' : ''),
@@ -956,35 +958,110 @@ test('required Git clean filter preserves separate layers and its failure stops 
 test('slow interactive save reports work during blocking Git and clears before returning', t => {
   const { init, opts, diagnose } = fixture(t);
   init();
-  const delay = `
-    delete process.env.CI;
-    process.env.TERM = 'xterm';
-    for (const stream of [process.stdin, process.stdout, process.stderr]) {
-      Object.defineProperty(stream, 'isTTY', { value: true });
-    }
-    Object.defineProperty(process.stderr, 'columns', { value: 80 });
-    const cp = require('node:child_process'), run = cp.execFileSync;
-    cp.execFileSync = (cmd, args, options) => {
-      if (args.includes('stash') && args.includes('create')) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1800);
-        if (process.argv.includes('fail')) throw Error('private failure');
-      }
-      return run(cmd, args, options);
-    };
-  `;
-  const ok = withFault(opts, delay, 'save', 'private-label', '--lang', 'en');
+  const run = (...args) => slowSave(cli, opts, args);
+  const ok = run('private-label', '--lang', 'en');
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stderr, /2\/4.*snapshot.*\ds/);
   assert.match(ok.stderr, /\r +\r$/);
   assert.doesNotMatch(ok.stderr, /private-label/);
-  const failed = withFault(opts, delay, 'save', 'fail', '--lang', 'zh');
+  const failed = run('fail', '--lang', 'zh');
   assert.equal(failed.status, 2);
   assert.match(failed.stderr, /2\/4.*快照/);
   assert.match(failed.stderr, /\r +\r[^\r]+/);
   assert.equal(failed.stdout, '');
-  const json = withFault(opts, delay, 'save', '--json');
+  const json = run('--json');
+  assert.equal(json.attempted, false);
   assert.equal(json.status, 0);
   assert.equal(json.stderr, '');
   assert.ok(JSON.parse(json.stdout).id);
   assert.equal(diagnose().counts.valid, 2);
+  const error = run('fail', '--json');
+  assert.equal(error.attempted, false);
+  assert.equal(error.status, 2);
+  assert.equal(error.stdout, '');
+  assert.equal(typeof JSON.parse(error.stderr).error, 'string');
+
+  const cases = [
+    { pipe: 'stdin' }, { pipe: 'stdout' }, { pipe: 'stderr' }, { columns: 39 },
+    { ci: '1' }, { term: 'dumb' }, { unavailable: true },
+  ];
+  for (const [index, config] of cases.entries()) {
+    const result = slowSave(cli, opts, ['--lang', 'en'], config);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.attempted, !!config.unavailable);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /^Saved  [a-f0-9]+/);
+    assert.doesNotMatch(result.stdout, /\r(?!\n)|\x1b|\[[#-]+\]|\d\/4|\b\d+s\b/);
+    assert.equal(diagnose().counts.valid, 3 + index);
+  }
+});
+
+test('snapshot retry preserves personal stash and rejects a changing untracked list', t => {
+  const { init, opts, cwd, git, diagnose } = fixture(t);
+  init();
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  const file = join(cwd, 'draft.txt');
+  const extra = join(cwd, 'private.txt');
+  writeFileSync(file, 'personal');
+  git('add', 'draft.txt');
+  git('stash', 'push', '-qm', 'personal');
+  writeFileSync(file, 'staged');
+  git('add', 'draft.txt');
+  writeFileSync(file, 'working');
+  writeFileSync(extra, 'private');
+  const state = () => [git('rev-parse', 'HEAD'), git('ls-files', '--stage', '-z'),
+    git('stash', 'list', '--format=%H'), readFileSync(file), readFileSync(extra)];
+  const before = state();
+  assert.equal(git('stash', 'list', '--format=%H').split('\n').filter(Boolean).length, 1);
+  const attempts = () => readFileSync(join(cwd, '.git/count'), 'utf8');
+  const ok = saveWithSnapshotFault(opts, 'transient');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(attempts(), '2');
+  const point = JSON.parse(ok.stdout);
+  assert.equal(git('show', point.indexOid + ':draft.txt'), 'staged');
+  assert.equal(git('show', point.oid + ':draft.txt'), 'working');
+  assert.deepEqual(point.untracked, ['private.txt']);
+  assert.deepEqual(state(), before);
+  const refs = git('for-each-ref', 'refs/git-handoff/');
+  unlinkSync(join(cwd, '.git/count'));
+  const fail = saveWithSnapshotFault(opts, 'untracked');
+  assert.equal(attempts(), '2');
+  assert.equal(fail.status, 2);
+  assert.match(JSON.parse(fail.stderr).error, /Repository changed/);
+  assert.equal(fail.stdout, '');
+  assert.equal(readFileSync(join(cwd, 'new.txt'), 'utf8'), 'new');
+  assert.deepEqual(state(), before);
+  assert.equal(git('for-each-ref', 'refs/git-handoff/'), refs);
+  assert.equal(diagnose().counts.valid, 1);
+});
+
+test('doctor preserves a lock alongside an invalid guard and reports a failed recheck', t => {
+  const { init, opts, save, dir, git } = fixture(t);
+  init();
+  save();
+  const refs = git('for-each-ref', 'refs/git-handoff/');
+  writeFileSync(join(dir, 'save.lock'), 'private-lock');
+  writeFileSync(join(dir, 'save.guard'), 'private-guard');
+  for (const reason of ['INVALID_GUARD', 'INSPECTION_FAILED']) {
+    const result = withFault(opts, reason === 'INVALID_GUARD' ? '' : `
+      const fs = require('node:fs'), stat = fs.lstatSync;
+      let calls = 0;
+      fs.lstatSync = (file, ...args) => {
+        if (require('node:path').basename(file) === 'save.guard' && ++calls === 2) throw Error('private-error');
+        return stat(file, ...args);
+      };
+    `, 'doctor', '--json');
+    assert.equal(result.status, 2);
+    assert.doesNotMatch(result.stdout + result.stderr, /private-/);
+    assert.equal(result.stderr, '');
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.ok, false);
+    const lock = report.checks.find(c => c.name === 'save.lock');
+    assert.equal(lock.ok, false);
+    assert.equal(lock.reason, reason);
+    assert.equal(readFileSync(join(dir, 'save.lock'), 'utf8'), 'private-lock');
+    assert.equal(readFileSync(join(dir, 'save.guard'), 'utf8'), 'private-guard');
+    assert.equal(git('for-each-ref', 'refs/git-handoff/'), refs);
+  }
 });

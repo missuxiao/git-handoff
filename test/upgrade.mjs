@@ -64,8 +64,17 @@ const json = (cwd, ...args) => JSON.parse(candidate
 const local = (...args) => json(repo, ...args);
 const read = path => readFileSync(path, 'utf8');
 const write = value => writeFileSync(join(repo, 'draft.txt'), value);
+const large = Buffer.alloc(1024 * 1024, 65);
+const largePath = join(repo, 'large.bin');
+const originals = new Map();
+function remember(file) {
+  originals.set(file, readFileSync(file));
+}
+function rememberPoint(point) {
+  remember(join(repo, '.git', 'git-handoff', point.id + '.json'));
+}
 const state = () => [git('rev-parse', 'HEAD'), git('symbolic-ref', 'HEAD'), git('ls-files', '--stage', '-z'),
-  git('stash', 'list', '--format=%H'), read(join(repo, 'draft.txt')), read(join(repo, 'private.txt'))];
+  git('stash', 'list', '--format=%H'), read(join(repo, 'draft.txt')), read(join(repo, 'private.txt')), readFileSync(largePath)];
 
 function publish(cwd, target, ...args) {
   const preview = json(cwd, ...args);
@@ -83,6 +92,7 @@ function exportBoth(id, folder, digest, phase) {
     const copy = publish(temp, out, 'recover', ...source, '--layer', layer, '--tree', '--out', out);
     receipts.push([out, copy.receiptSha256]);
     assert.equal(read(join(out, 'draft.txt')), layer);
+    assert.deepEqual(readFileSync(join(out, 'large.bin')), large);
     assert.ok(!existsSync(join(out, 'private.txt')));
     assert.equal(json(temp, 'audit', '--out', out, '--expect', copy.receiptSha256).verified, true);
   }
@@ -110,6 +120,8 @@ try {
   git('commit', '-qm', 'base');
   write('personal');
   git('stash', 'push', '-qm', 'keep');
+  writeFileSync(largePath, large);
+  git('add', '--', 'large.bin');
   write('staged');
   git('add', '--', 'draft.txt');
   write('working');
@@ -117,11 +129,16 @@ try {
   const before = state();
   install(releases[0]);
   const v1 = local('save', 'old');
+  rememberPoint(v1);
   const v2 = local('save', 'scoped', '--scope', 'draft.txt');
+  rememberPoint(v2);
   assert.deepEqual([v1.version, v2.version], [1, 2]);
+  const unscoped = join(temp, 'unscoped vault');
+  const first = publish(repo, unscoped, 'backup', v1.id, '--vault', unscoped);
+  remember(join(unscoped, 'point-' + v1.id + '.json'));
   const old = publish(repo, vault, 'backup', v2.id, '--vault', vault);
   const manifest = join(vault, 'point-' + v2.id + '.json');
-  const bytes = read(manifest);
+  remember(manifest);
   assert.deepEqual(state(), before);
   install(releases[1]);
   for (const point of [v1, v2]) {
@@ -131,24 +148,32 @@ try {
   run(repo, 'git', ['handoff', 'check', 'not-an-id', '--json'], 2);
   const oldReceipts = exportBoth(v2.id, vault, old.sha256, 'old');
   const fresh = local('save', 'new', '--scope', 'draft.txt');
+  rememberPoint(fresh);
   const folder = join(temp, 'new vault');
   const backup = publish(repo, folder, 'backup', fresh.id, '--vault', folder);
+  remember(join(folder, 'point-' + fresh.id + '.json'));
   const freshReceipts = exportBoth(fresh.id, folder, backup.sha256, 'new');
   assert.deepEqual(state(), before);
   installCandidate();
   verifyReader([v1, v2, fresh], [...oldReceipts, ...freshReceipts]);
+  exportBoth(v1.id, unscoped, first.sha256, 'candidate-unscoped');
   exportBoth(v2.id, vault, old.sha256, 'candidate-old');
   exportBoth(fresh.id, folder, backup.sha256, 'candidate-new');
 
   // Reverse direction within the frozen formats. The candidate and public
   // release can share a version string, so switch back to the separate prefix.
   const plain = local('save', 'candidate');
+  rememberPoint(plain);
   const scoped = local('save', 'candidate scoped', '--scope', 'draft.txt');
+  rememberPoint(scoped);
   assert.deepEqual([plain.version, scoped.version], [1, 2]);
+  const plainVault = join(temp, 'candidate unscoped vault');
+  const plainBackup = publish(repo, plainVault, 'backup', plain.id, '--vault', plainVault);
+  remember(join(plainVault, 'point-' + plain.id + '.json'));
   const currentVault = join(temp, 'candidate vault');
   const current = publish(repo, currentVault, 'backup', scoped.id, '--vault', currentVault);
   const currentManifest = join(currentVault, 'point-' + scoped.id + '.json');
-  const savedBytes = read(currentManifest);
+  remember(currentManifest);
   const candidateReceipts = exportBoth(scoped.id, currentVault, current.sha256, 'candidate-created');
   assert.deepEqual(state(), before);
 
@@ -156,9 +181,9 @@ try {
   assert.equal(git('handoff', '--version').trim(), releases[1][0]);
   verifyReader([plain, scoped], candidateReceipts);
   assert.deepEqual(local('check', scoped.id).scopes, ['draft.txt']);
+  exportBoth(plain.id, plainVault, plainBackup.sha256, 'public-unscoped');
   exportBoth(scoped.id, currentVault, current.sha256, 'public-reader');
-  assert.equal(read(currentManifest), savedBytes);
-  assert.equal(read(manifest), bytes);
+  for (const [file, original] of originals) assert.deepEqual(readFileSync(file), original);
   assert.deepEqual(state(), before);
   console.log('PASS bidirectional v1/v2, old and new backup, offline staged and working exports, audit, original state');
 } finally {
