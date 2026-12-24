@@ -1,0 +1,135 @@
+name: Publish a verified Git Handoff beta
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Latest GitHub release version, for example 0.2.0-beta.2'
+        type: string
+        required: true
+      sha256:
+        description: 'Lowercase SHA-256 of the release tgz'
+        type: string
+        required: true
+      publish:
+        description: 'Publish to npm latest. Leave unchecked for rehearsal.'
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'missuxiao/git-handoff' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      integrity: ${{ steps.check.outputs.integrity }}
+      before: ${{ steps.check.outputs.before }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test gates and rebuild the checked-out commit
+        run: |
+          python3 -B test/test_publish.py
+          npm ci --ignore-scripts
+          node node_modules/typescript/bin/tsc
+      - name: Compare release, rebuild and final tarball
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ inputs.sha256 }}
+          LIVE: ${{ inputs.publish }}
+        run: python3 -B scripts/prepare-npm.py
+      - name: Rehearse the exact package
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm publish "$RUNNER_TEMP/verified/git-handoff-$VERSION.tgz" --ignore-scripts --access public --tag latest --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.publish
+        id: upload
+        with:
+          name: verified-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified/git-handoff-${{ inputs.version }}.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: prepare
+    if: >-
+      inputs.publish && github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: npm-publish
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified
+      - name: Recheck source and tarball immediately before publishing
+        env:
+          SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          INTEGRITY: ${{ needs.prepare.outputs.integrity }}
+          BEFORE: ${{ needs.prepare.outputs.before }}
+        run: |
+          set -euo pipefail
+          test "$(printf '%s\n' 11.5.1 "$(npm --version)" | sort -V | head -1)" = 11.5.1
+          file="$RUNNER_TEMP/verified/git-handoff-$VERSION.tgz"
+          test "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$INTEGRITY"
+          curl -fsS https://registry.npmjs.org/git-handoff | jq -e --arg v "$VERSION" --argjson before "$BEFORE" '.versions[$v] == null and ."dist-tags" == $before'
+          python3 -B scripts/prepare-npm.py recheck
+      - name: Publish once using OIDC
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          echo "After npm processes this version, check integrity and run npm dist-tag add git-handoff@$VERSION beta as maintainer." >> "$GITHUB_STEP_SUMMARY"
+          npm publish "$RUNNER_TEMP/verified/git-handoff-$VERSION.tgz" --ignore-scripts --access public --tag latest --provenance
+
+  verify:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require registry integrity, provenance metadata and matching channels
+        env:
+          VERSION: ${{ inputs.version }}
+          BEFORE: ${{ needs.prepare.outputs.before }}
+          INTEGRITY: ${{ needs.prepare.outputs.integrity }}
+        run: python3 -B scripts/prepare-npm.py verify
