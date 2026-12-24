@@ -2,7 +2,7 @@
 
 [English documentation](README.md) · [简体中文](docs/zh-CN.md) · [日本語](docs/ja.md)
 
-Download `git-handoff-0.2.0-alpha.11.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz` and check `handoff --version`.
+Download `git-handoff-0.2.0-beta.1.tgz` from the [GitHub prerelease](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1), then run `npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz` and check `handoff --version`.
 
 The [list filters](README.md#finding-a-checkpoint) are new in `0.2.0-alpha.2` and are not in the npm build `0.2.0-alpha.1`. In `handoff list --current --search <literal> --limit N`, results are filtered by current worktree, branch, HEAD and case-sensitive label substring before the limit applies. `list --vault` rejects all three options.
 
@@ -26,9 +26,9 @@ Save requests disk flushes for new Git objects and references, without changing 
 
 On local filesystems that support OS locks, save uses a short-lived worker with built-in SQLite when available on Node 22.13+ (23.4+ for Node 23). The empty `save.guard` file stays in place. The next save can reclaim an interrupted read phase only with matching ownership evidence and a valid inventory. Older runtimes or builds without SQLite use exclusive file creation. If blocked, stop writers, preserve the files and run `handoff doctor`. Never delete a lock based on its age or PID alone.
 
-> The published `0.2.0-alpha.11` package shows no save progress. Its `handoff doctor` command does not check `save.guard`. A nonempty guard still blocks `handoff save`. A build from `main` can show the same version. Check the installation source before relying on these features.
+> The published `0.2.0-alpha.11` package shows no save progress. Its `handoff doctor` command does not check `save.guard`. A nonempty guard still blocks `handoff save`.
 
-With a `main` build, an invalid `save.guard` or a `save.guard-*` file that blocks saving makes `handoff doctor` exit with code 2. Scripts may previously have seen 0 for the same files. The check leaves the files in place. A healthy report does not guarantee the next save will succeed.
+In Beta 1, an invalid `save.guard` or a `save.guard-*` file that blocks saving makes `handoff doctor` exit with code 2. Scripts may previously have seen 0 for the same files. The check leaves the files in place. A healthy report does not guarantee the next save will succeed.
 
 In interactive terminals, saves lasting over a second show the current step and elapsed time. The bar counts completed steps. Narrow terminals, pipes, CI and `--json` stay quiet.
 

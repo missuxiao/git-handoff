@@ -6,7 +6,7 @@
 
 <p align="center">代码写到一半交给 AI，回来看看从交接那一刻起，哪些文件又变了。</p>
 
-<p align="center"><a href="https://github.com/missuxiao/git-handoff/releases">Alpha</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1">Beta 1</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
 
 ![演示：保存交接点，对比按钮改动，发现任务范围外新增的 GitHub Actions 工作流。](demo.gif)
 
@@ -27,10 +27,10 @@ handoff check
 
 ## 用 npm 安装或升级
 
-准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11) 的 **Assets** 下载 `git-handoff-0.2.0-alpha.11.tgz`，在下载目录运行：
+准备好 Git、Node.js 22 以上版本和 npm。从 [GitHub 预发行页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1) 的 **Assets** 下载 `git-handoff-0.2.0-beta.1.tgz`，在下载目录运行：
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz
 handoff --version
 handoff welcome --lang zh
 ```
@@ -43,7 +43,7 @@ handoff welcome --lang zh
 
 ## 跑一遍演示
 
-准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11)的 **Assets** 下下载 `git-handoff-source-0.2.0-alpha.11.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
+准备好 Git、Node.js 22 以上版本和 npm，进入含有 `package.json` 的源码目录。也可以在[发布页](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1)的 **Assets** 下下载 `git-handoff-source-0.2.0-beta.1.zip`，解压后进入源码目录。如果用的是 Git 克隆，先运行 `npm run setup:local`，避免构建产物出现在 `git status` 里。
 
 ```sh
 npm ci
@@ -130,9 +130,9 @@ $ handoff save "修改按钮文案"
 
 在支持系统文件锁的本地文件系统上，Node 22.13 起（Node 23 需 23.4 起）若内置 SQLite 可用，保存期间会由临时工作线程持有系统锁，空的 `save.guard` 文件长期保留。仅当上次中断发生在只读阶段、归属证明匹配且清单完整，下次保存才会接手。更早的运行时或缺少 SQLite 时沿用独占创建。若仍被阻止，请暂停其他写入、保留现场，运行 `handoff doctor`。不要凭锁的年龄或进程号直接删除。
 
-> 发布包 `0.2.0-alpha.11` 不显示保存进度，`handoff doctor` 也不检查 `save.guard`。但如果这个文件非空，`handoff save` 仍会拒绝保存。从 `main` 构建的版本号可能相同，请先确认安装来源。
+> 发布包 `0.2.0-alpha.11` 不显示保存进度，`handoff doctor` 也不检查 `save.guard`。但如果这个文件非空，`handoff save` 仍会拒绝保存。
 
-使用 `main` 构建时，如果 `save.guard` 异常，或 `save.guard-*` 文件阻止保存，`handoff doctor` 会返回退出码 2。同样的现场在发布包中可能返回 0。自检会保留这些文件，自检通过也不能保证下次保存一定成功。
+在 Beta 1 中，如果 `save.guard` 异常，或 `save.guard-*` 文件阻止保存，`handoff doctor` 会返回退出码 2。同样的现场在发布包中可能返回 0。自检会保留这些文件，自检通过也不能保证下次保存一定成功。
 
 交互终端中，保存超过一秒会显示当前步骤和用时。进度条表示已完成的步骤数。窄终端、管道、CI 和 `--json` 不显示进度。
 
@@ -180,7 +180,7 @@ handoff --help
 如果已有本地构建的 `.tgz` 包，且不希望全局安装，可在包所在目录运行（文件名按实际版本替换）：
 
 ```powershell
-$pkg = (Resolve-Path ./git-handoff-0.2.0-alpha.11.tgz).Path
+$pkg = (Resolve-Path ./git-handoff-0.2.0-beta.1.tgz).Path
 npx --offline --yes --ignore-scripts --package="$pkg" -- handoff welcome
 ```
 

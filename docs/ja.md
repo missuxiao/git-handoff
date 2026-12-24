@@ -6,7 +6,7 @@
 
 <p align="center">作業の途中で AI に引き継いだあと、どのファイルが変わったかを確認できます。</p>
 
-<p align="center"><a href="https://github.com/missuxiao/git-handoff/releases">Alpha</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
+<p align="center"><a href="https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1">Beta 1</a> &nbsp;·&nbsp; Node.js 22+ &nbsp;·&nbsp; Git &nbsp;·&nbsp; <a href="../LICENSE">MIT</a></p>
 
 ![チェックポイントを保存し、ボタンの変更を比較して、範囲外の GitHub Actions ワークフローを確認するデモ。](demo.gif)
 
@@ -28,10 +28,10 @@ handoff check
 
 ## npm でインストール・更新する
 
-Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11) の **Assets** から `git-handoff-0.2.0-alpha.11.tgz` をダウンロードし、そのディレクトリで実行します。
+Git、Node.js 22 以上、npm が必要です。[GitHub のプレリリース](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1) の **Assets** から `git-handoff-0.2.0-beta.1.tgz` をダウンロードし、そのディレクトリで実行します。
 
 ```sh
-npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-alpha.11.tgz
+npm install -g --offline --ignore-scripts ./git-handoff-0.2.0-beta.1.tgz
 handoff --version
 handoff welcome --lang en
 ```
@@ -44,7 +44,7 @@ handoff welcome --lang en
 
 ## デモを試す
 
-Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-alpha.11) の **Assets** にある `git-handoff-source-0.2.0-alpha.11.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
+Git、Node.js 22 以上、npm が必要です。ソースの `package.json` があるディレクトリに移動します。[リリースページ](https://github.com/missuxiao/git-handoff/releases/tag/v0.2.0-beta.1) の **Assets** にある `git-handoff-source-0.2.0-beta.1.zip` を展開して使うこともできます。Git でクローンした場合は、先に `npm run setup:local` を実行してビルドの生成物を `git status` から除外します。
 
 ```sh
 npm ci
@@ -146,9 +146,9 @@ handoff check
 
 ローカルのファイルロックに対応する環境では、Node 22.13 以降（Node 23 は 23.4 以降）で保存中に内蔵 SQLite のファイルロックを使います。空の `save.guard` は残ります。読み取り中に中断され、所有情報と記録の整合性を確認できた場合だけ次の保存で引き継ぎます。古い環境や SQLite がない場合は排他的なファイル作成を使います。停止時は書き込みを止め、ファイルを残して `handoff doctor` を実行してください。経過時間や PID だけでロックを削除しないでください。
 
-> 公開パッケージ `0.2.0-alpha.11` では保存の進行状況は表示されず、`handoff doctor` は `save.guard` を検査しません。ただし、このファイルが空でなければ `handoff save` は保存を拒否します。`main` からビルドしてもバージョン番号が同じ場合があるため、インストール元を確認してください。
+> 公開パッケージ `0.2.0-alpha.11` では保存の進行状況は表示されず、`handoff doctor` は `save.guard` を検査しません。ただし、このファイルが空でなければ `handoff save` は保存を拒否します。
 
-`main` からのビルドでは、`save.guard` に異常がある場合や `save.guard-*` が保存を妨げる場合、`handoff doctor` は終了コード 2 を返します。同じ状態でも公開版では 0 を返すことがあります。診断でファイルは削除されません。診断が正常でも次の保存が成功する保証はありません。
+Beta 1 では、`save.guard` に異常がある場合や `save.guard-*` が保存を妨げる場合、`handoff doctor` は終了コード 2 を返します。同じ状態でも公開版では 0 を返すことがあります。診断でファイルは削除されません。診断が正常でも次の保存が成功する保証はありません。
 
 対話端末では保存が 1 秒を超えると、現在の工程と経過時間を表示します。バーは完了した工程数を示します。狭い端末、パイプ、CI、`--json` では表示しません。
 
@@ -236,7 +236,7 @@ HANDOFF のバナーが出るのはガイドの起動時に一度だけです。
 ローカルでビルドした `.tgz` をグローバルにインストールせずに試すには、ファイルがあるディレクトリで次のコマンドを実行します。ファイル名は手元のものに合わせてください。
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-alpha.11.tgz" -- handoff welcome
+npx --offline --yes --ignore-scripts --package="$PWD/git-handoff-0.2.0-beta.1.tgz" -- handoff welcome
 ```
 
 ## スクリプトから使う

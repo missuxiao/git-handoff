@@ -1,6 +1,6 @@
 {
   "name": "git-handoff",
-  "version": "0.2.0-alpha.11",
+  "version": "0.2.0-beta.1",
   "private": true,
   "description": "Compare staged and working files across AI edits, back up checkpoints and recover separate copies",
   "author": "chiyu (https://github.com/missuxiao)",
